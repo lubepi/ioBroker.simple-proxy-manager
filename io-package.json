@@ -49,6 +49,7 @@
     "readme": "https://github.com/lubepi/ioBroker.simple-proxy-manager/blob/main/README.md",
     "loglevel": "info",
     "mode": "daemon",
+    "declareUsedResources": true,
     "type": "network",
     "tier": 3,
     "compact": true,
