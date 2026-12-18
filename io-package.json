@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "simple-proxy-manager",
-    "version": "1.0.2",
+    "version": "1.1.0",
     "titleLang": {
       "en": "Simple Proxy Manager",
       "de": "Einfacher Proxy Manager",
@@ -74,6 +74,19 @@
       }
     ],
     "news": {
+      "1.1.0": {
+        "en": "The used HTTP and HTTPS ports are reported to js-controller 8, which warns when a port is used twice",
+        "de": "Die verwendeten HTTP- und HTTPS-Ports werden an js-controller 8 gemeldet, der warnt, wenn ein Port doppelt verwendet wird",
+        "ru": "Используемые порты HTTP и HTTPS передаются в js-controller 8, который предупреждает, если порт используется дважды",
+        "pt": "As portas HTTP e HTTPS usadas são relatadas ao js-controller 8, que avisa quando uma porta é usada duas vezes",
+        "nl": "De gebruikte HTTP- en HTTPS-poorten worden gerapporteerd aan js-controller 8, die waarschuwt wanneer een poort twee keer wordt gebruikt",
+        "fr": "Les ports HTTP et HTTPS utilisés sont signalés à js-controller 8, qui avertit en cas de double usage",
+        "it": "Le porte HTTP e HTTPS usate vengono segnalate a js-controller 8, che avvisa quando una porta viene usata due volte",
+        "es": "Los puertos HTTP y HTTPS utilizados se envían a js-controller 8, que avisa cuando un puerto se usa dos veces",
+        "pl": "Użyte porty HTTP i HTTPS są zgłaszane do js-controller 8, który ostrzega, gdy port jest używany dwukrotnie",
+        "uk": "Використовувані порти HTTP і HTTPS повідомляються на js-controller 8, який попереджає, коли порт використовується двічі",
+        "zh-cn": "使用的 HTTP 和 HTTPS 端口会报告给 js-controller 8，当一个端口被两次使用时，它会发出警告"
+      },
       "1.0.2": {
         "en": "**FIXED**: Certificates issued by ACME adapter >= 5.0.0 can be loaded again – the certificate chain is now joined with line breaks (fixes #73)",
         "de": "**REPARIERT**: Zertifikate vom ACME-Adapter >= 5.0.0 können wieder geladen werden — die Zertifikatskette hat nun Zeilenumbrüche (Fixes #73)",
@@ -151,19 +164,6 @@
         "pl": "Opt in to Node.js 24 for GitHub Actions\nAktualizuj macierz testową GitHub Actions (Node.js 20, 22, 24)\nPropozycje recenzenta adresów (użyj 'node:', prefiks, określone role stanu, ograniczenie odstępu czasu)\nNaprawiono błędy lintowania",
         "uk": "Opt в Node.js 24 для GitHub Дії\nUpdate GitHub Дії тестової матриці (Node.js 20, 22, 24)\nПропозиції рецензента (з використанням `node:` префікс, специфічні державні ролі, обмеження інтервалів)\nВиправлення помилок linting",
         "zh-cn": "为 GitHub 动作选择 24 号节点\n更新 GitHub 动作测试矩阵(Node.js 20, 22, 24)\n地址审查员建议(使用“节点:”前缀、具体国家角色、间隔限制)\n修正嵌入错误"
-      },
-      "0.1.7": {
-        "en": "Docs: remove generic installation section per S6014",
-        "de": "Docs: generische Installations-Abschnitt per S6014 entfernen",
-        "ru": "Документы: удалить общий раздел установки на S6014",
-        "pt": "Docs: remover seção de instalação genérica por S6014",
-        "nl": "Documenten: generieke installatie sectie verwijderen per S6014",
-        "fr": "Docs: supprimer la section d'installation générique par S6014",
-        "it": "Docs: rimuovere la sezione di installazione generica per S6014",
-        "es": "Docs: eliminar la sección de instalación genérica por S6014",
-        "pl": "Dokumenty: usunąć sekcję instalacji generycznej na S6014",
-        "uk": "Docs: видалити загальний розділ установки за S6014",
-        "zh-cn": "Docs: 每架S6014移除通用安装段"
       }
     }
   },

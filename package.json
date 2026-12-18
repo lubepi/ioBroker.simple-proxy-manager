@@ -1,6 +1,6 @@
 {
   "name": "iobroker.simple-proxy-manager",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "description": "Simple HTTPS Reverse Proxy Manager for ioBroker",
   "author": {
     "name": "lubepi",
