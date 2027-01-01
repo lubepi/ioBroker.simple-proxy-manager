@@ -909,5 +909,86 @@ tests.integration(path.join(__dirname, '..', '..'), {
                 }
             });
         });
+
+        suite('Forwarding header sanitization', getHarness => {
+            let harness;
+
+            before(() => {
+                harness = getHarness();
+            });
+
+            it('removes client-supplied forwarding headers before proxying', async function () {
+                this.timeout(60000);
+
+                await prepareCertificates(harness, 'acme5');
+
+                let capturedHeaders = null;
+                const backendServer = http.createServer((req, res) => {
+                    capturedHeaders = { ...req.headers };
+                    res.writeHead(200);
+                    res.end('ok');
+                });
+                await new Promise((resolve, reject) => {
+                    backendServer.once('error', reject);
+                    backendServer.listen(0, '127.0.0.1', resolve);
+                });
+                const backendPort = backendServer.address().port;
+
+                await harness.changeAdapterConfig(harness.adapterName, {
+                    native: {
+                        httpsPort: 34443,
+                        httpPort: 34080,
+                        backends: [
+                            {
+                                enabled: true,
+                                hostname: 'headers-test.local',
+                                target: `http://127.0.0.1:${backendPort}`,
+                                allowedNetworks: '',
+                                changeOrigin: false,
+                                certificate: '',
+                            },
+                        ],
+                    },
+                });
+
+                try {
+                    await harness.startAdapterAndWait();
+                    await waitForLog(harness, 'HTTP server running');
+
+                    const response = await requestResponse(34080, 'headers-test.local', false, '/', {
+                        'X-Forwarded-For': '198.51.100.7',
+                        'X-Forwarded-Proto': 'https',
+                        'X-Forwarded-Host': 'evil.example',
+                        'X-Forwarded-Port': '443',
+                        'X-Forwarded-Prefix': '/evil',
+                        'X-Forwarded-Ssl': 'on',
+                        Forwarded: 'for=198.51.100.7;proto=https',
+                        'X-Real-IP': '198.51.100.7',
+                        'X-Original-URL': '/evil',
+                        'X-Rewrite-URL': '/evil',
+                    });
+                    assert.equal(response.statusCode, 200);
+                    assert.ok(capturedHeaders, 'backend must have received the request');
+
+                    assert.notEqual(capturedHeaders['x-forwarded-for'], '198.51.100.7');
+                    assert.ok(capturedHeaders['x-forwarded-for'].endsWith('127.0.0.1'));
+                    assert.equal(capturedHeaders['x-forwarded-proto'], 'http');
+                    assert.equal(capturedHeaders['x-forwarded-host'], 'headers-test.local');
+                    assert.notEqual(capturedHeaders['x-forwarded-port'], '443');
+                    assert.equal(capturedHeaders['x-forwarded-prefix'], undefined);
+                    assert.equal(capturedHeaders['x-forwarded-ssl'], undefined);
+                    assert.equal(capturedHeaders.forwarded, undefined);
+                    assert.equal(capturedHeaders['x-real-ip'], undefined);
+                    assert.equal(capturedHeaders['x-original-url'], undefined);
+                    assert.equal(capturedHeaders['x-rewrite-url'], undefined);
+                } finally {
+                    await harness.stopAdapter();
+                    if (typeof backendServer.closeAllConnections === 'function') {
+                        backendServer.closeAllConnections();
+                    }
+                    await new Promise(resolve => backendServer.close(resolve));
+                }
+            });
+        });
     },
 });

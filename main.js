@@ -1140,16 +1140,24 @@ class SimpleProxyManager extends utils.Adapter {
     // ============ REQUEST HANDLERS ============
 
     /**
-     * Removes incoming X-Forwarded-* headers to prevent spoofing.
-     * http-proxy (xfwd:true) then re-adds them with correct values from the socket.
+     * Removes incoming forwarding headers (X-Forwarded-*, Forwarded, X-Real-IP, ...)
+     * to prevent spoofing. http-proxy (xfwd:true) then re-adds X-Forwarded-For/Proto/Host/Port
+     * with correct values derived from the socket.
      *
      * @param req - The incoming HTTP request
      */
     stripForwardedHeaders(req) {
-        delete req.headers['x-forwarded-for'];
-        delete req.headers['x-forwarded-proto'];
-        delete req.headers['x-forwarded-host'];
-        delete req.headers['x-forwarded-port'];
+        for (const header of Object.keys(req.headers)) {
+            if (
+                header.startsWith('x-forwarded-') ||
+                header === 'forwarded' ||
+                header === 'x-real-ip' ||
+                header === 'x-original-url' ||
+                header === 'x-rewrite-url'
+            ) {
+                delete req.headers[header];
+            }
+        }
     }
 
     /**
