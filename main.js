@@ -56,7 +56,7 @@ class SimpleProxyManager extends utils.Adapter {
         this.activeSockets = new Set();
         this.proxyErrorLogLimiter = new Map();
         this.certContexts = Object.create(null); // hostname -> tls.SecureContext
-        this.certPemCache = Object.create(null); // collectionName -> cert PEM string (change detection)
+        this.certPemCache = Object.create(null); // collectionName -> key + cert PEM (change detection)
         this.invalidCertHosts = new Set(); // hostnames with configured but unavailable certificate
         this.httpsListening = false;
         this.httpListening = false;
@@ -425,7 +425,7 @@ class SimpleProxyManager extends utils.Adapter {
                 this.clearInvalidCertificateHosts(collName);
 
                 // Cache cert content for change detection
-                this.certPemCache[collName] = resolved.cert;
+                this.certPemCache[collName] = SimpleProxyManager.getCertificateCacheValue(resolved);
 
                 // Create SecureContext for every hostname that uses this collection
                 let ctx;
@@ -533,7 +533,8 @@ class SimpleProxyManager extends utils.Adapter {
                     }
 
                     // Check whether cert content has changed or a SecureContext is missing after recovery
-                    const certChanged = resolved.cert !== this.certPemCache[collName];
+                    const certChanged =
+                        SimpleProxyManager.getCertificateCacheValue(resolved) !== this.certPemCache[collName];
                     const missingContext = hostnames.some(hostname => !this.certContexts[hostname]);
 
                     if (certChanged || missingContext) {
@@ -556,7 +557,7 @@ class SimpleProxyManager extends utils.Adapter {
                             this.certContexts[hostname] = ctx;
                         }
                         if (certChanged) {
-                            this.certPemCache[collName] = resolved.cert;
+                            this.certPemCache[collName] = SimpleProxyManager.getCertificateCacheValue(resolved);
                             changed = true;
                             this.log.info(`Certificate "${collName}" automatically reloaded`);
                         }
@@ -670,6 +671,15 @@ class SimpleProxyManager extends utils.Adapter {
             return name;
         }
         return `cert_${Buffer.from(name, 'utf8').toString('hex')}`;
+    }
+
+    /**
+     * Builds the change-detection cache value for a resolved certificate.
+     *
+     * @param resolved - Resolved certificate collection
+     */
+    static getCertificateCacheValue(resolved) {
+        return `${resolved.key}\n${resolved.cert}`;
     }
 
     /**
