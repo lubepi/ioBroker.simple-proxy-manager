@@ -796,5 +796,47 @@ tests.integration(path.join(__dirname, '..', '..'), {
                 }
             });
         });
+
+        suite('Log redaction', getHarness => {
+            let harness;
+
+            before(() => {
+                harness = getHarness();
+            });
+
+            it('does not log query strings from requests', async function () {
+                this.timeout(60000);
+
+                await prepareCertificates(harness, 'acme5');
+                await harness.changeAdapterConfig(harness.adapterName, {
+                    native: {
+                        httpsPort: 32443,
+                        httpPort: 32080,
+                        logRequests: true,
+                        backends: [
+                            {
+                                enabled: true,
+                                hostname: 'log-test.local',
+                                target: 'http://127.0.0.1:3018',
+                                allowedNetworks: '',
+                                changeOrigin: false,
+                                certificate: '',
+                            },
+                        ],
+                    },
+                });
+
+                try {
+                    await harness.startAdapterAndWait();
+                    await waitForLog(harness, 'HTTP server running');
+
+                    assert.equal(await requestStatus(32080, 'log-test.local', false, '/path?token=secret-123'), 502);
+                    await waitForLog(harness, '-> HTTP log-test.local/path');
+                    assert.equal(harness.hasLog('secret-123'), false);
+                } finally {
+                    await harness.stopAdapter();
+                }
+            });
+        });
     },
 });

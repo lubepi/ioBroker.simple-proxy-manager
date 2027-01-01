@@ -10,6 +10,9 @@ const crypto = require('node:crypto');
 /** Feature flag of js-controller 8+, which keeps the used resources (ports, serial ports, ...) per host */
 const USED_RESOURCES_FEATURE = 'CONTROLLER_USED_RESOURCES';
 
+/** Minimum interval between repeated identical proxy error log entries */
+const PROXY_ERROR_LOG_INTERVAL_MS = 60000;
+
 /**
  * Report a resource this instance uses to js-controller, which lists it per host and warns when it is used twice.
  * Does nothing on a js-controller without the registry.
@@ -51,6 +54,7 @@ class SimpleProxyManager extends utils.Adapter {
         this.proxy = null;
         this.certCheckInterval = null;
         this.activeSockets = new Set();
+        this.proxyErrorLogLimiter = new Map();
         this.certContexts = Object.create(null); // hostname -> tls.SecureContext
         this.certPemCache = Object.create(null); // collectionName -> cert PEM string (change detection)
         this.invalidCertHosts = new Set(); // hostnames with configured but unavailable certificate
@@ -765,6 +769,51 @@ class SimpleProxyManager extends utils.Adapter {
     }
 
     /**
+     * Removes query strings and fragments from a URL for logging.
+     *
+     * @param url - Request URL
+     */
+    static redactUrl(url) {
+        if (!url || typeof url !== 'string') {
+            return '';
+        }
+        let end = url.length;
+        const queryIndex = url.indexOf('?');
+        if (queryIndex !== -1) {
+            end = queryIndex;
+        }
+        const fragmentIndex = url.indexOf('#');
+        if (fragmentIndex !== -1 && fragmentIndex < end) {
+            end = fragmentIndex;
+        }
+        return url.slice(0, end);
+    }
+
+    /**
+     * Logs a non-transient proxy error, throttling repeated identical errors.
+     *
+     * @param key - Error throttle key (host, target, error type)
+     * @param logLine - The log message to emit
+     */
+    logProxyError(key, logLine) {
+        const now = Date.now();
+        const state = this.proxyErrorLogLimiter.get(key);
+        if (state && now - state.lastLogged < PROXY_ERROR_LOG_INTERVAL_MS) {
+            state.suppressed++;
+            return;
+        }
+        let suffix = '';
+        if (state && state.suppressed > 0) {
+            suffix = ` (${state.suppressed} repeated error(s) suppressed)`;
+        }
+        this.log.error(`${logLine}${suffix}`);
+        this.proxyErrorLogLimiter.set(key, { lastLogged: now, suppressed: 0 });
+        if (this.proxyErrorLogLimiter.size > 1000) {
+            this.proxyErrorLogLimiter.delete(this.proxyErrorLogLimiter.keys().next().value);
+        }
+    }
+
+    /**
      * Tracks a WebSocket upgrade socket so it can be destroyed on unload.
      *
      * @param socket - The upgraded network socket
@@ -1119,7 +1168,7 @@ class SimpleProxyManager extends utils.Adapter {
             const backend = this.getBackend(host);
 
             if (this.config.logRequests) {
-                this.log.debug(`${clientIP} -> HTTPS ${host}${req.url}`);
+                this.log.debug(`${clientIP} -> HTTPS ${host}${SimpleProxyManager.redactUrl(req.url)}`);
             }
 
             // Unknown host (should not happen – SNICallback rejects unknown hosts)
@@ -1217,7 +1266,7 @@ class SimpleProxyManager extends utils.Adapter {
             const backend = this.getBackend(host);
 
             if (this.config.logRequests) {
-                this.log.debug(`${clientIP} -> HTTP ${host}${req.url}`);
+                this.log.debug(`${clientIP} -> HTTP ${host}${SimpleProxyManager.redactUrl(req.url)}`);
             }
 
             // Unknown host
@@ -1289,7 +1338,9 @@ class SimpleProxyManager extends utils.Adapter {
             const isHttps = req.socket.encrypted;
 
             if (this.config.logRequests) {
-                this.log.debug(`${clientIP} -> WS${isHttps ? 'S' : ''} ${host}${req.url}`);
+                this.log.debug(
+                    `${clientIP} -> WS${isHttps ? 'S' : ''} ${host}${SimpleProxyManager.redactUrl(req.url)}`,
+                );
             }
 
             if (!backend) {
@@ -1357,7 +1408,7 @@ class SimpleProxyManager extends utils.Adapter {
                 const backend = host ? this.getBackend(host) : null;
                 const target = (backend && backend.target) || 'unknown target';
                 const method = (req && req.method) || '?';
-                const url = (req && req.url) || '';
+                const url = SimpleProxyManager.redactUrl(req && req.url);
                 const errorText = SimpleProxyManager.formatProxyError(err);
                 const logLine = `Proxy error: ${method} ${host || 'unknown-host'}${url} -> ${target} (${errorText})`;
 
@@ -1365,7 +1416,7 @@ class SimpleProxyManager extends utils.Adapter {
                     // Expected during backend restarts: keep default logs quiet.
                     this.log.debug(logLine);
                 } else {
-                    this.log.error(logLine);
+                    this.logProxyError(`${host || 'unknown-host'}|${target}|${errorText}`, logLine);
                 }
 
                 if (res && typeof res.writeHead === 'function' && !res.headersSent) {
@@ -1607,6 +1658,7 @@ class SimpleProxyManager extends utils.Adapter {
                 }
             }
             this.activeSockets.clear();
+            this.proxyErrorLogLimiter.clear();
 
             if (this.proxy) {
                 this.proxy.close();
