@@ -165,6 +165,7 @@ Certificate loading details are available in the debug log.
 - (lubepi) **FIXED**: Certificate reload now also detects private key changes when the certificate PEM itself is unchanged
 - (lubepi) **FIXED**: Suppressed spurious "Cannot report the used tcpPort ... Adapter stopped" warnings when the adapter stops immediately after startup
 - (lubepi) **ENHANCED**: Extended integration test coverage for SNI/no-SNI behavior, WebSocket IP/protocol filtering, HTTP/HTTPS redirects and forwarding-header sanitization
+- (lubepi) **ENHANCED**: Updated transitive development dependencies via non-breaking `npm audit fix` (remaining audit findings are dev-only in the test tooling chain and do not affect the published adapter)
 
 ### 1.1.0 (2026-12-18)
 - (@GermanBluefox) The used HTTP and HTTPS ports are reported to js-controller 8, which warns when a port is used twice
