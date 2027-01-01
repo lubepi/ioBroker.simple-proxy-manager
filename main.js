@@ -551,6 +551,24 @@ class SimpleProxyManager extends utils.Adapter {
         return hostname;
     }
 
+    /**
+     * Checks whether a request URL targets a valid ACME HTTP-01 challenge token.
+     * Only the exact challenge path with a single token segment is accepted.
+     *
+     * @param url - Request URL
+     */
+    static isAcmeChallengePath(url) {
+        if (!url || typeof url !== 'string') {
+            return false;
+        }
+        const path = url.split('?')[0].split('#')[0];
+        const prefix = '/.well-known/acme-challenge/';
+        if (!path.startsWith(prefix)) {
+            return false;
+        }
+        return /^[A-Za-z0-9_-]+$/.test(path.slice(prefix.length));
+    }
+
     // ============ PER-CERTIFICATE STATE OBJECTS ============
 
     /**
@@ -1024,7 +1042,7 @@ class SimpleProxyManager extends utils.Adapter {
             }
 
             // Forward ACME challenge (only when acmePort is configured)
-            if (this.config.acmePort && req.url.startsWith('/.well-known/acme-challenge/')) {
+            if (this.config.acmePort && SimpleProxyManager.isAcmeChallengePath(req.url)) {
                 this.proxy.web(req, res, {
                     target: `http://127.0.0.1:${this.config.acmePort}`,
                 });

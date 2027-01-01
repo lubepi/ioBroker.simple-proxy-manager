@@ -138,14 +138,14 @@ async function assertAcmeChainIsUsable(harness, options) {
     }
 }
 
-function requestStatus(port, hostHeader, secure = false) {
+function requestStatus(port, hostHeader, secure = false, requestPath = '/') {
     return new Promise((resolve, reject) => {
         const client = secure ? https : http;
         const req = client.request(
             {
                 hostname: '127.0.0.1',
                 port,
-                path: '/',
+                path: requestPath,
                 method: 'GET',
                 servername: secure ? hostHeader.split(':')[0] : undefined,
                 rejectUnauthorized: false,
@@ -432,6 +432,84 @@ tests.integration(path.join(__dirname, '..', '..'), {
                 assert.notEqual(stopInfo, undefined);
                 assert.equal(harness.hasLog('HTTPS reverse proxy running'), false);
                 assert.equal(harness.hasLog('Default certificate collection is unavailable'), true);
+            });
+        });
+
+        suite('ACME challenge path validation', getHarness => {
+            let harness;
+
+            before(() => {
+                harness = getHarness();
+            });
+
+            it('forwards valid challenge tokens and does not forward traversal paths', async function () {
+                this.timeout(60000);
+
+                await prepareCertificates(harness, 'acme5');
+
+                const receivedPaths = [];
+                const acmeServer = http.createServer((req, res) => {
+                    receivedPaths.push(req.url);
+                    res.writeHead(200);
+                    res.end('acme-token');
+                });
+                await new Promise((resolve, reject) => {
+                    acmeServer.once('error', reject);
+                    acmeServer.listen(0, '127.0.0.1', resolve);
+                });
+                const acmePort = acmeServer.address().port;
+
+                await harness.changeAdapterConfig(harness.adapterName, {
+                    native: {
+                        httpsPort: 26443,
+                        httpPort: 26080,
+                        acmePort,
+                        backends: [
+                            {
+                                enabled: true,
+                                hostname: 'acme-path.local',
+                                target: 'http://127.0.0.1:3013',
+                                allowedNetworks: '',
+                                changeOrigin: false,
+                                certificate: '',
+                            },
+                        ],
+                    },
+                });
+
+                try {
+                    await harness.startAdapterAndWait();
+                    await waitForLog(harness, 'HTTP server running');
+
+                    assert.equal(
+                        await requestStatus(
+                            26080,
+                            'acme-path.local',
+                            false,
+                            '/.well-known/acme-challenge/valid_token-123',
+                        ),
+                        200,
+                    );
+                    assert.deepEqual(receivedPaths, ['/.well-known/acme-challenge/valid_token-123']);
+
+                    assert.equal(
+                        await requestStatus(26080, 'acme-path.local', false, '/.well-known/acme-challenge/../secret'),
+                        502,
+                    );
+                    assert.equal(
+                        await requestStatus(
+                            26080,
+                            'acme-path.local',
+                            false,
+                            '/.well-known/acme-challenge/%2e%2e/secret',
+                        ),
+                        502,
+                    );
+                    assert.deepEqual(receivedPaths, ['/.well-known/acme-challenge/valid_token-123']);
+                } finally {
+                    await harness.stopAdapter();
+                    await new Promise(resolve => acmeServer.close(resolve));
+                }
             });
         });
     },
