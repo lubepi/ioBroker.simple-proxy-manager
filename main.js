@@ -880,9 +880,8 @@ class SimpleProxyManager extends utils.Adapter {
 
     /**
      * Checks whether a client IP is allowed to access a backend.
-     * Returns true if no networks are configured (open access),
-     * if the client is localhost, or if the IP matches one of the
-     * configured CIDR ranges.
+     * Returns true if no networks are configured (open access), or if the
+     * IP matches one of the configured CIDR ranges.
      *
      * @param clientIP - The client's IP address
      * @param backend - The backend configuration object
@@ -895,11 +894,6 @@ class SimpleProxyManager extends utils.Adapter {
         const networks = backend.parsedNetworks;
         // No networks configured = all IPs allowed
         if (!networks || networks.length === 0) {
-            return true;
-        }
-
-        // Localhost is always allowed
-        if (clientIP === '127.0.0.1' || clientIP === '::1') {
             return true;
         }
 
@@ -965,6 +959,20 @@ class SimpleProxyManager extends utils.Adapter {
                 return;
             }
 
+            // IP filtering
+            if (!this.isAllowedIP(clientIP, backend)) {
+                if (this.config.logSecurity) {
+                    this.log.warn(`Access denied for ${clientIP} on ${host}`);
+                }
+                const headers = { 'Content-Type': 'text/html; charset=utf-8' };
+                if (this.hstsHeader) {
+                    headers['Strict-Transport-Security'] = this.hstsHeader;
+                }
+                res.writeHead(403, headers);
+                res.end('<h1>403 Forbidden</h1>');
+                return;
+            }
+
             // Backend without certificate → only reachable via HTTP
             if (!backend.certificate) {
                 const httpPort = this.config.httpPort || 80;
@@ -980,20 +988,6 @@ class SimpleProxyManager extends utils.Adapter {
             if (!this.hasReadyCertificateForHost(host)) {
                 res.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8' });
                 res.end('<h1>503 Service Unavailable</h1>');
-                return;
-            }
-
-            // IP filtering
-            if (!this.isAllowedIP(clientIP, backend)) {
-                if (this.config.logSecurity) {
-                    this.log.warn(`Access denied for ${clientIP} on ${host}`);
-                }
-                const headers = { 'Content-Type': 'text/html; charset=utf-8' };
-                if (this.hstsHeader) {
-                    headers['Strict-Transport-Security'] = this.hstsHeader;
-                }
-                res.writeHead(403, headers);
-                res.end('<h1>403 Forbidden</h1>');
                 return;
             }
 
@@ -1064,6 +1058,16 @@ class SimpleProxyManager extends utils.Adapter {
                 return;
             }
 
+            // IP filtering
+            if (!this.isAllowedIP(clientIP, backend)) {
+                if (this.config.logSecurity) {
+                    this.log.warn(`Access denied for ${clientIP} on ${host} (HTTP)`);
+                }
+                res.writeHead(403, { 'Content-Type': 'text/html; charset=utf-8' });
+                res.end('<h1>403 Forbidden</h1>');
+                return;
+            }
+
             // Backend with certificate → redirect to HTTPS
             if (backend.certificate) {
                 const httpsPort = this.config.httpsPort || 443;
@@ -1072,16 +1076,6 @@ class SimpleProxyManager extends utils.Adapter {
                     Location: `https://${host}${portSuffix}${req.url}`,
                 });
                 res.end();
-                return;
-            }
-
-            // IP filtering
-            if (!this.isAllowedIP(clientIP, backend)) {
-                if (this.config.logSecurity) {
-                    this.log.warn(`Access denied for ${clientIP} on ${host} (HTTP)`);
-                }
-                res.writeHead(403, { 'Content-Type': 'text/html; charset=utf-8' });
-                res.end('<h1>403 Forbidden</h1>');
                 return;
             }
 

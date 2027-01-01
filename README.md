@@ -60,7 +60,7 @@ Each backend defines a virtual host:
 | **Hostname**         | Domain that points to this server via DNS                                                                                                                           |
 | **Target URL**       | Backend address (`http://IP:Port`)                                                                                                                                  |
 | **Certificate**      | Certificate from `system.certificates`. **With certificate** = HTTPS + automatic HTTP→HTTPS redirect. **Without certificate** = HTTP only (no HTTPS for this host). |
-| **Allowed Networks** | Comma-separated CIDR networks/IPs (e.g. `192.168.0.0/24, fd00::/8`). Empty = access from anywhere allowed.                                                          |
+| **Allowed Networks** | Comma-separated CIDR networks/IPs (e.g. `192.168.0.0/24, fd00::/8`). Empty = access from anywhere allowed. If set, the client IP must match one of the networks; localhost (`127.0.0.1`/`::1`) is not implicitly allowed. |
 | **Change Origin**    | Rewrite the Host header to the target IP                                                                                                                            |
 
 ### Example Configuration
@@ -151,6 +151,7 @@ Certificate loading details are available in the debug log.
 - (lubepi) **CHANGED**: The HTTPS server now uses exclusively the ioBroker default certificate (`default`) for its base TLS context; an invalid default certificate is no longer silently replaced by a backend certificate, so HTTPS remains unavailable when `default` cannot be loaded
 - (lubepi) **CHANGED**: If no usable certificate collection can be loaded at startup, the adapter now terminates instead of staying alive without HTTP/HTTPS listeners; fix or recreate the ioBroker default certificate and restart the adapter
 - (lubepi) **FIXED**: ACME challenge forwarding now only accepts paths of the form `/.well-known/acme-challenge/<token>` and rejects path traversal or encoded separators instead of forwarding every matching prefix to the ACME adapter
+- (lubepi) **CHANGED**: Localhost (`127.0.0.1`/`::1`) is no longer allowed implicitly when `allowedNetworks` is configured; add it explicitly to the list if local access is needed. IP filtering is now applied before HTTP↔HTTPS redirects, so denied clients receive 403 instead of 301/302
 
 ### 1.1.0 (2026-12-18)
 - (@GermanBluefox) The used HTTP and HTTPS ports are reported to js-controller 8, which warns when a port is used twice

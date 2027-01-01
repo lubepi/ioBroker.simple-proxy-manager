@@ -512,5 +512,55 @@ tests.integration(path.join(__dirname, '..', '..'), {
                 }
             });
         });
+
+        suite('IP filtering', getHarness => {
+            let harness;
+
+            before(() => {
+                harness = getHarness();
+            });
+
+            it('enforces configured networks for localhost and before redirects', async function () {
+                this.timeout(60000);
+
+                await prepareCertificates(harness, 'acme5');
+                await harness.changeAdapterConfig(harness.adapterName, {
+                    native: {
+                        httpsPort: 27443,
+                        httpPort: 27080,
+                        backends: [
+                            {
+                                enabled: true,
+                                hostname: 'restricted.local',
+                                target: 'http://127.0.0.1:3014',
+                                allowedNetworks: '10.0.0.0/8',
+                                changeOrigin: false,
+                                certificate: '',
+                            },
+                            {
+                                enabled: true,
+                                hostname: 'open.local',
+                                target: 'http://127.0.0.1:3014',
+                                allowedNetworks: '',
+                                changeOrigin: false,
+                                certificate: '',
+                            },
+                        ],
+                    },
+                });
+
+                try {
+                    await harness.startAdapterAndWait();
+                    await waitForLog(harness, 'HTTP server running');
+                    await waitForLog(harness, 'HTTPS reverse proxy running');
+
+                    assert.equal(await requestStatus(27080, 'restricted.local'), 403);
+                    assert.equal(await requestStatus(27443, 'restricted.local', true), 403);
+                    assert.equal(await requestStatus(27080, 'open.local'), 502);
+                } finally {
+                    await harness.stopAdapter();
+                }
+            });
+        });
     },
 });
