@@ -32,7 +32,7 @@
           "md": 4,
           "lg": 4,
           "xl": 4,
-          "min": 0,
+          "min": 1,
           "max": 65535,
           "help": "Port for the HTTP server (default: 80). Backends without a certificate are served directly here. Backends with a certificate are redirected to HTTPS."
         },
@@ -45,6 +45,7 @@
           "lg": 4,
           "xl": 4,
           "min": 0,
+          "max": 65535,
           "help": "Internal port of the ACME adapter for HTTP-01 challenge forwarding. 0 = disabled."
         },
         "_securityHeader": {

@@ -61,15 +61,68 @@ class SimpleProxyManager extends utils.Adapter {
 
     // ============ ADAPTER STARTUP ============
 
+    /**
+     * Validates server-level numeric configuration values.
+     *
+     * @param config - Adapter configuration
+     * @returns Error message or null if valid
+     */
+    validateServerConfig(config) {
+        const ports = [
+            { name: 'httpsPort', value: config.httpsPort, min: 1 },
+            { name: 'httpPort', value: config.httpPort, min: 1 },
+            { name: 'acmePort', value: config.acmePort, min: 0 },
+        ];
+        for (const { name, value, min } of ports) {
+            if (value === undefined || value === null) {
+                continue;
+            }
+            if (!Number.isInteger(value) || value < min || value > 65535) {
+                return `Configuration error: ${name} must be an integer between ${min} and 65535 (received ${JSON.stringify(value)}).`;
+            }
+        }
+        if (
+            config.certCheckHours !== undefined &&
+            config.certCheckHours !== null &&
+            (!Number.isFinite(config.certCheckHours) || config.certCheckHours <= 0)
+        ) {
+            return `Configuration error: certCheckHours must be a positive number (received ${JSON.stringify(config.certCheckHours)}).`;
+        }
+        if (
+            config.certWarnDays !== undefined &&
+            config.certWarnDays !== null &&
+            (!Number.isFinite(config.certWarnDays) || config.certWarnDays < 0)
+        ) {
+            return `Configuration error: certWarnDays must be a non-negative number (received ${JSON.stringify(config.certWarnDays)}).`;
+        }
+        if (
+            config.hstsMaxAge !== undefined &&
+            config.hstsMaxAge !== null &&
+            (!Number.isSafeInteger(config.hstsMaxAge) || config.hstsMaxAge < 0)
+        ) {
+            return `Configuration error: hstsMaxAge must be a non-negative integer (received ${JSON.stringify(config.hstsMaxAge)}).`;
+        }
+        return null;
+    }
+
     async onReady() {
         try {
             const config = this.config;
+
+            const configError = this.validateServerConfig(config);
+            if (configError) {
+                this.log.error(configError);
+                this.terminate(configError);
+                return;
+            }
 
             // Load backends from configuration
             if (!config.backends || config.backends.length === 0) {
                 this.log.warn('No backends configured – adapter waiting for configuration');
                 return;
             }
+
+            const seenHostnames = new Set();
 
             for (const entry of config.backends) {
                 if (!entry.enabled) {
@@ -90,6 +143,17 @@ class SimpleProxyManager extends utils.Adapter {
                     this.terminate(`Invalid configuration: hostname "${entry.hostname}"`);
                     return;
                 }
+
+                const hostname = entry.hostname.toLowerCase();
+                if (seenHostnames.has(hostname)) {
+                    this.log.error(
+                        `Configuration error: Duplicate hostname "${entry.hostname}" in backend configuration.`,
+                    );
+                    this.terminate(`Invalid configuration: duplicate hostname "${entry.hostname}"`);
+                    return;
+                }
+                seenHostnames.add(hostname);
+
                 if (!entry.target) {
                     this.log.error(
                         `Configuration error: Backend "${entry.hostname}" has no target (target URL missing).`,
@@ -99,11 +163,31 @@ class SimpleProxyManager extends utils.Adapter {
                 }
 
                 // Validate target URL
+                let targetUrl;
                 try {
-                    new URL(entry.target);
+                    targetUrl = new URL(entry.target);
                 } catch {
                     this.log.error(`Configuration error: Invalid target URL for "${entry.hostname}": ${entry.target}`);
                     this.terminate(`Invalid configuration: target URL for ${entry.hostname}`);
+                    return;
+                }
+                if (targetUrl.protocol !== 'http:' && targetUrl.protocol !== 'https:') {
+                    this.log.error(
+                        `Configuration error: Unsupported target URL protocol for "${entry.hostname}": ${targetUrl.protocol} (only http: and https: are allowed).`,
+                    );
+                    this.terminate(`Invalid configuration: unsupported target protocol for ${entry.hostname}`);
+                    return;
+                }
+
+                if (
+                    entry.certificate !== undefined &&
+                    entry.certificate !== null &&
+                    typeof entry.certificate !== 'string'
+                ) {
+                    this.log.error(
+                        `Configuration error: Backend "${entry.hostname}" has an invalid certificate value (expected a string).`,
+                    );
+                    this.terminate(`Invalid configuration: certificate value for ${entry.hostname}`);
                     return;
                 }
 
@@ -141,7 +225,7 @@ class SimpleProxyManager extends utils.Adapter {
                     parsedNetworks.push(parsed);
                 }
 
-                this.backends[entry.hostname.toLowerCase()] = {
+                this.backends[hostname] = {
                     target: entry.target,
                     allowedNetworks: networks,
                     parsedNetworks: parsedNetworks,
@@ -157,7 +241,7 @@ class SimpleProxyManager extends utils.Adapter {
 
             // Prepare HSTS header (only relevant for HTTPS backends)
             if (config.enableHSTS) {
-                this.hstsHeader = `max-age=${config.hstsMaxAge || 31536000}; includeSubDomains`;
+                this.hstsHeader = `max-age=${config.hstsMaxAge ?? 31536000}; includeSubDomains`;
             }
 
             // Check ioBroker default certificate (mandatory prerequisite)
@@ -1266,7 +1350,7 @@ class SimpleProxyManager extends utils.Adapter {
             this.handleUpgrade(req, socket, head);
         });
 
-        const httpsPort = config.httpsPort || 443;
+        const httpsPort = config.httpsPort ?? 443;
 
         this.httpsServer.on('error', err => {
             this.log.error(`HTTPS server error: ${err.message}`);
@@ -1292,7 +1376,7 @@ class SimpleProxyManager extends utils.Adapter {
         });
 
         // ---- HTTP server (always on) ----
-        const httpPort = config.httpPort || 80;
+        const httpPort = config.httpPort ?? 80;
         this.httpServer = http.createServer((req, res) => {
             this.handleHttpRequest(req, res);
         });
@@ -1335,7 +1419,7 @@ class SimpleProxyManager extends utils.Adapter {
         }
 
         // Certificate auto-reload
-        let checkIntervalMs = Math.max(1, config.certCheckHours || 1) * 3600000;
+        let checkIntervalMs = Math.max(1, config.certCheckHours ?? 1) * 3600000;
         if (checkIntervalMs > 2147483647) {
             checkIntervalMs = 2147483647;
             this.log.warn('Certificate check interval too large – limiting to 24.8 days');
@@ -1344,7 +1428,7 @@ class SimpleProxyManager extends utils.Adapter {
             this.checkCertificateRenewal();
         }, checkIntervalMs);
 
-        this.log.debug(`Certificate check interval: every ${config.certCheckHours || 1} hour(s)`);
+        this.log.debug(`Certificate check interval: every ${config.certCheckHours ?? 1} hour(s)`);
     }
 
     // ============ MESSAGE HANDLER (Admin UI) ============

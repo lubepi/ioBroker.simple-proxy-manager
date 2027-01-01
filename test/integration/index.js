@@ -562,5 +562,112 @@ tests.integration(path.join(__dirname, '..', '..'), {
                 }
             });
         });
+
+        suite('Fail-fast on duplicate backend hostnames', getHarness => {
+            let harness;
+
+            before(() => {
+                harness = getHarness();
+            });
+
+            it('terminates cleanly when two enabled backends share a hostname', async function () {
+                this.timeout(30000);
+
+                await harness.changeAdapterConfig(harness.adapterName, {
+                    native: {
+                        httpsPort: 28443,
+                        httpPort: 28090,
+                        backends: [
+                            {
+                                enabled: true,
+                                hostname: 'duplicate.local',
+                                target: 'http://127.0.0.1:3015',
+                                allowedNetworks: '',
+                                changeOrigin: false,
+                                certificate: '',
+                            },
+                            {
+                                enabled: true,
+                                hostname: 'DUPLICATE.local',
+                                target: 'http://127.0.0.1:3015',
+                                allowedNetworks: '',
+                                changeOrigin: false,
+                                certificate: '',
+                            },
+                        ],
+                    },
+                });
+
+                const stopInfo = await waitForAdapterFailure(harness);
+                assert.notEqual(stopInfo, undefined);
+                assert.equal(harness.hasLog('Duplicate hostname'), true);
+            });
+        });
+
+        suite('Fail-fast on invalid server configuration', getHarness => {
+            let harness;
+
+            before(() => {
+                harness = getHarness();
+            });
+
+            it('terminates when httpPort is 0 instead of falling back to port 80', async function () {
+                this.timeout(30000);
+
+                await harness.changeAdapterConfig(harness.adapterName, {
+                    native: {
+                        httpsPort: 29443,
+                        httpPort: 0,
+                        backends: [
+                            {
+                                enabled: true,
+                                hostname: 'port-test.local',
+                                target: 'http://127.0.0.1:3015',
+                                allowedNetworks: '',
+                                changeOrigin: false,
+                                certificate: '',
+                            },
+                        ],
+                    },
+                });
+
+                const stopInfo = await waitForAdapterFailure(harness);
+                assert.notEqual(stopInfo, undefined);
+                assert.equal(harness.hasLog('httpPort must be an integer'), true);
+            });
+        });
+
+        suite('Fail-fast on unsupported target protocol', getHarness => {
+            let harness;
+
+            before(() => {
+                harness = getHarness();
+            });
+
+            it('terminates when a target URL uses an unsupported protocol', async function () {
+                this.timeout(30000);
+
+                await harness.changeAdapterConfig(harness.adapterName, {
+                    native: {
+                        httpsPort: 29444,
+                        httpPort: 29091,
+                        backends: [
+                            {
+                                enabled: true,
+                                hostname: 'protocol-test.local',
+                                target: 'ftp://127.0.0.1:21',
+                                allowedNetworks: '',
+                                changeOrigin: false,
+                                certificate: '',
+                            },
+                        ],
+                    },
+                });
+
+                const stopInfo = await waitForAdapterFailure(harness);
+                assert.notEqual(stopInfo, undefined);
+                assert.equal(harness.hasLog('Unsupported target URL protocol'), true);
+            });
+        });
     },
 });
