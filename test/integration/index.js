@@ -750,5 +750,51 @@ tests.integration(path.join(__dirname, '..', '..'), {
                 }
             });
         });
+
+        suite('Certificate state ID encoding', getHarness => {
+            let harness;
+
+            before(() => {
+                harness = getHarness();
+            });
+
+            it('encodes collection names containing dots in state IDs', async function () {
+                this.timeout(60000);
+
+                await prepareCertificates(harness, 'acme5');
+                const certsObj = await getObject(harness, 'system.certificates');
+                certsObj.native.collections['acme.test'] = certsObj.native.collections.acme;
+                await setObject(harness, certsObj);
+
+                await harness.changeAdapterConfig(harness.adapterName, {
+                    native: {
+                        httpsPort: 31443,
+                        httpPort: 31080,
+                        backends: [
+                            {
+                                enabled: true,
+                                hostname: 'encoded-cert.local',
+                                target: 'http://127.0.0.1:3017',
+                                allowedNetworks: '',
+                                changeOrigin: false,
+                                certificate: 'acme.test',
+                            },
+                        ],
+                    },
+                });
+
+                try {
+                    await harness.startAdapterAndWait();
+                    await waitForLog(harness, 'HTTP server running');
+
+                    const stateId = `cert_${Buffer.from('acme.test', 'utf8').toString('hex')}`;
+                    const state = await getObject(harness, `${harness.adapterName}.0.certificates.${stateId}.daysLeft`);
+                    assert.ok(state, 'encoded certificate state must exist');
+                    assert.equal(state.type, 'state');
+                } finally {
+                    await harness.stopAdapter();
+                }
+            });
+        });
     },
 });

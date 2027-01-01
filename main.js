@@ -363,28 +363,35 @@ class SimpleProxyManager extends utils.Adapter {
             // ioBroker default certificate (always "default")
             const defaultCertName = 'default';
             usedCollections.add(defaultCertName);
+            const usedStateIds = new Set(
+                [...usedCollections].map(collName => SimpleProxyManager.getCertificateStateId(collName)),
+            );
 
             // Remove states for certificates no longer assigned to any backend
             const existingChannels = await this.getChannelsOfAsync('certificates');
             for (const channel of existingChannels || []) {
-                const certName = channel._id.split('.').pop();
-                if (!usedCollections.has(certName)) {
+                const certStateId = channel._id.split('.').pop();
+                if (!usedStateIds.has(certStateId)) {
                     try {
-                        await this.delObjectAsync(`certificates.${certName}.expires`);
+                        await this.delObjectAsync(`certificates.${certStateId}.expires`);
                     } catch (e) {
-                        this.log.debug(`Could not remove stale state certificates.${certName}.expires: ${e.message}`);
+                        this.log.debug(
+                            `Could not remove stale state certificates.${certStateId}.expires: ${e.message}`,
+                        );
                     }
                     try {
-                        await this.delObjectAsync(`certificates.${certName}.daysLeft`);
+                        await this.delObjectAsync(`certificates.${certStateId}.daysLeft`);
                     } catch (e) {
-                        this.log.debug(`Could not remove stale state certificates.${certName}.daysLeft: ${e.message}`);
+                        this.log.debug(
+                            `Could not remove stale state certificates.${certStateId}.daysLeft: ${e.message}`,
+                        );
                     }
                     try {
-                        await this.delObjectAsync(`certificates.${certName}`);
+                        await this.delObjectAsync(`certificates.${certStateId}`);
                     } catch (e) {
-                        this.log.debug(`Could not remove stale channel certificates.${certName}: ${e.message}`);
+                        this.log.debug(`Could not remove stale channel certificates.${certStateId}: ${e.message}`);
                     }
-                    this.log.debug(`Removed stale certificate states for "${certName}"`);
+                    this.log.debug(`Removed stale certificate states for "${certStateId}"`);
                 }
             }
 
@@ -435,12 +442,13 @@ class SimpleProxyManager extends utils.Adapter {
                 }
 
                 // Track expiry and create per-certificate states
+                const stateId = SimpleProxyManager.getCertificateStateId(collName);
                 await this.ensureCertStates(collName);
                 const expiryDate = SimpleProxyManager.getExpiryFromPem(resolved.cert);
                 if (expiryDate && !isNaN(expiryDate.getTime())) {
                     const daysLeft = Math.floor((expiryDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
-                    await this.setStateAsync(`certificates.${collName}.expires`, expiryDate.toISOString(), true);
-                    await this.setStateAsync(`certificates.${collName}.daysLeft`, daysLeft, true);
+                    await this.setStateAsync(`certificates.${stateId}.expires`, expiryDate.toISOString(), true);
+                    await this.setStateAsync(`certificates.${stateId}.daysLeft`, daysLeft, true);
                     this.log.debug(
                         `Certificate "${collName}": valid until ${expiryDate.toISOString()} (${daysLeft} days)`,
                     );
@@ -448,8 +456,8 @@ class SimpleProxyManager extends utils.Adapter {
                         this.log.warn(`Certificate "${collName}" expires in ${daysLeft} days!`);
                     }
                 } else {
-                    await this.setStateAsync(`certificates.${collName}.expires`, '', true);
-                    await this.setStateAsync(`certificates.${collName}.daysLeft`, 0, true);
+                    await this.setStateAsync(`certificates.${stateId}.expires`, '', true);
+                    await this.setStateAsync(`certificates.${stateId}.daysLeft`, 0, true);
                     this.log.debug(`Certificate "${collName}" loaded (expiry date unknown)`);
                 }
             }
@@ -550,11 +558,12 @@ class SimpleProxyManager extends utils.Adapter {
                     }
 
                     // Update per-certificate states
+                    const stateId = SimpleProxyManager.getCertificateStateId(collName);
                     const expiryDate = SimpleProxyManager.getExpiryFromPem(resolved.cert);
                     if (expiryDate && !isNaN(expiryDate.getTime())) {
                         const daysLeft = Math.floor((expiryDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
-                        await this.setStateAsync(`certificates.${collName}.expires`, expiryDate.toISOString(), true);
-                        await this.setStateAsync(`certificates.${collName}.daysLeft`, daysLeft, true);
+                        await this.setStateAsync(`certificates.${stateId}.expires`, expiryDate.toISOString(), true);
+                        await this.setStateAsync(`certificates.${stateId}.daysLeft`, daysLeft, true);
                         if (this.config.certWarnDays > 0 && daysLeft < this.config.certWarnDays) {
                             this.log.warn(`Certificate "${collName}" expires in ${daysLeft} days!`);
                         }
@@ -634,6 +643,21 @@ class SimpleProxyManager extends utils.Adapter {
             }
         }
         return hostname;
+    }
+
+    /**
+     * Builds a safe ioBroker state ID segment for a certificate collection name.
+     * Simple names remain unchanged; other characters are hex-encoded to avoid
+     * nested/invalid object paths.
+     *
+     * @param collName - Certificate collection name
+     */
+    static getCertificateStateId(collName) {
+        const name = String(collName);
+        if (/^[A-Za-z0-9_-]+$/.test(name)) {
+            return name;
+        }
+        return `cert_${Buffer.from(name, 'utf8').toString('hex')}`;
     }
 
     /**
@@ -809,12 +833,13 @@ class SimpleProxyManager extends utils.Adapter {
      * @param collName - Name of the certificate collection
      */
     async ensureCertStates(collName) {
-        await this.setObjectNotExistsAsync(`certificates.${collName}`, {
+        const stateId = SimpleProxyManager.getCertificateStateId(collName);
+        await this.setObjectNotExistsAsync(`certificates.${stateId}`, {
             type: 'channel',
             common: { name: `Certificate: ${collName}` },
             native: {},
         });
-        await this.setObjectNotExistsAsync(`certificates.${collName}.expires`, {
+        await this.setObjectNotExistsAsync(`certificates.${stateId}.expires`, {
             type: 'state',
             common: {
                 role: 'date',
@@ -826,7 +851,7 @@ class SimpleProxyManager extends utils.Adapter {
             },
             native: {},
         });
-        await this.setObjectNotExistsAsync(`certificates.${collName}.daysLeft`, {
+        await this.setObjectNotExistsAsync(`certificates.${stateId}.daysLeft`, {
             type: 'state',
             common: {
                 role: 'value',
