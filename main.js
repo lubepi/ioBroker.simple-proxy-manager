@@ -177,6 +177,7 @@ class SimpleProxyManager extends utils.Adapter {
             // Load SSL certificates
             const sslOptions = await this.loadAllCertificates();
             if (sslOptions === null) {
+                this.terminate('No usable certificate collection available');
                 return;
             }
 

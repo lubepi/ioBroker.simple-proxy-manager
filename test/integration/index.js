@@ -1,5 +1,6 @@
 /* global before, it */
 
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
 const https = require('node:https');
@@ -386,6 +387,51 @@ tests.integration(path.join(__dirname, '..', '..'), {
                 } finally {
                     await harness.stopAdapter();
                 }
+            });
+        });
+
+        suite('Fail-fast on invalid default certificate', getHarness => {
+            let harness;
+
+            before(() => {
+                harness = getHarness();
+            });
+
+            it('terminates instead of starting without HTTPS when default certificate is invalid', async function () {
+                this.timeout(60000);
+
+                await prepareCertificates(harness, 'acme5');
+
+                const certsObj = await getObject(harness, 'system.certificates');
+                const { privateKey } = crypto.generateKeyPairSync('rsa', {
+                    modulusLength: 2048,
+                    publicKeyEncoding: { type: 'spki', format: 'pem' },
+                    privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+                });
+                certsObj.native.certificates.defaultPrivate = privateKey;
+                await setObject(harness, certsObj);
+
+                await harness.changeAdapterConfig(harness.adapterName, {
+                    native: {
+                        httpsPort: 25443,
+                        httpPort: 25080,
+                        backends: [
+                            {
+                                enabled: true,
+                                hostname: 'default-cert-test.local',
+                                target: 'http://127.0.0.1:3012',
+                                allowedNetworks: '',
+                                changeOrigin: false,
+                                certificate: 'acme',
+                            },
+                        ],
+                    },
+                });
+
+                const stopInfo = await waitForAdapterFailure(harness);
+                assert.notEqual(stopInfo, undefined);
+                assert.equal(harness.hasLog('HTTPS reverse proxy running'), false);
+                assert.equal(harness.hasLog('Default certificate collection is unavailable'), true);
             });
         });
     },

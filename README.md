@@ -149,6 +149,7 @@ Certificate loading details are available in the debug log.
 - (lubepi) **FIXED**: Updated transitive production dependencies (`cross-spawn`, `node-forge`, `semver`) to address security advisories
 - (lubepi) **FIXED**: HTTPS is available again after a certificate collection disappears briefly and returns with an unchanged PEM; the TLS context is now rebuilt during recovery instead of staying unavailable until renewal or restart
 - (lubepi) **CHANGED**: The HTTPS server now uses exclusively the ioBroker default certificate (`default`) for its base TLS context; an invalid default certificate is no longer silently replaced by a backend certificate, so HTTPS remains unavailable when `default` cannot be loaded
+- (lubepi) **CHANGED**: If no usable certificate collection can be loaded at startup, the adapter now terminates instead of staying alive without HTTP/HTTPS listeners; fix or recreate the ioBroker default certificate and restart the adapter
 
 ### 1.1.0 (2026-12-18)
 - (@GermanBluefox) The used HTTP and HTTPS ports are reported to js-controller 8, which warns when a port is used twice
