@@ -419,28 +419,48 @@ class SimpleProxyManager extends utils.Adapter {
                         continue;
                     }
 
+                    const hostnames = [];
+                    for (const [hostname, backend] of Object.entries(this.backends)) {
+                        if (backend.certificate === collName) {
+                            hostnames.push(hostname);
+                        }
+                    }
+
+                    // Check whether cert content has changed or a SecureContext is missing after recovery
+                    const certChanged = resolved.cert !== this.certPemCache[collName];
+                    const missingContext = hostnames.some(hostname => !this.certContexts[hostname]);
+
+                    if (certChanged || missingContext) {
+                        let ctx;
+                        try {
+                            ctx = tls.createSecureContext({
+                                key: resolved.key,
+                                cert: resolved.cert,
+                            });
+                        } catch (tlsErr) {
+                            const affectedHosts = this.markInvalidCertificateHosts(collName);
+                            this.log.error(`Failed to create TLS context for "${collName}": ${tlsErr.message}`);
+                            if (affectedHosts.length > 0) {
+                                this.log.error(`HTTPS disabled for host(s): ${affectedHosts.join(', ')}`);
+                            }
+                            continue;
+                        }
+                        // Update all hostnames that use this collection
+                        for (const hostname of hostnames) {
+                            this.certContexts[hostname] = ctx;
+                        }
+                        if (certChanged) {
+                            this.certPemCache[collName] = resolved.cert;
+                            changed = true;
+                            this.log.info(`Certificate "${collName}" automatically reloaded`);
+                        }
+                    }
+
                     const recoveredHosts = this.clearInvalidCertificateHosts(collName);
                     if (recoveredHosts.length > 0) {
                         this.log.info(
                             `Certificate collection "${collName}" restored – HTTPS re-enabled for: ${recoveredHosts.join(', ')}`,
                         );
-                    }
-
-                    // Check whether cert content has changed
-                    if (resolved.cert !== this.certPemCache[collName]) {
-                        const ctx = tls.createSecureContext({
-                            key: resolved.key,
-                            cert: resolved.cert,
-                        });
-                        // Update all hostnames that use this collection
-                        for (const [h, b] of Object.entries(this.backends)) {
-                            if (b.certificate === collName) {
-                                this.certContexts[h] = ctx;
-                            }
-                        }
-                        this.certPemCache[collName] = resolved.cert;
-                        changed = true;
-                        this.log.info(`Certificate "${collName}" automatically reloaded`);
                     }
 
                     // Update per-certificate states

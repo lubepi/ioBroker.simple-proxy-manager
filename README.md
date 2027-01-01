@@ -147,6 +147,7 @@ Certificate loading details are available in the debug log.
 - (lubepi) **FIXED**: Malformed `Host` headers (for example with `@` or path suffixes) are now rejected with HTTP 400 instead of being forwarded to backends
 - (lubepi) **FIXED**: Hostnames matching inherited `Object.prototype` keys (such as `constructor`) are no longer treated as configured backends; they now receive the normal unknown-host response instead of triggering proxy errors/log flooding
 - (lubepi) **FIXED**: Updated transitive production dependencies (`cross-spawn`, `node-forge`, `semver`) to address security advisories
+- (lubepi) **FIXED**: HTTPS is available again after a certificate collection disappears briefly and returns with an unchanged PEM; the TLS context is now rebuilt during recovery instead of staying unavailable until renewal or restart
 
 ### 1.1.0 (2026-12-18)
 - (@GermanBluefox) The used HTTP and HTTPS ports are reported to js-controller 8, which warns when a port is used twice
