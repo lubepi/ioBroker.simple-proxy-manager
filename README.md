@@ -136,9 +136,9 @@ The adapter decides **per backend** whether HTTPS or HTTP is used:
 | Set                 | 301 redirect → HTTPS   | Served with SNI certificate |
 | Empty               | Served directly (HTTP) | 302 redirect → HTTP         |
 
-Both servers run **in parallel**. Each backend can have its own certificate source. **SNI** (Server Name Indication) automatically selects the correct certificate for the requested hostname during the TLS handshake.
+Both servers run **in parallel**. Each backend can have its own certificate source. **SNI** (Server Name Indication) selects the backend's certificate during the TLS handshake.
 
-Hosts with an unknown hostname are rejected at the TLS level – no fallback certificate is used.
+Connections whose SNI hostname is not configured are rejected during the TLS handshake. Connections **without SNI** use the ioBroker default certificate; requests are then routed by the HTTP `Host` header. SNI and `Host` are not cross-checked; access control is enforced by the configured hostname allowlist and IP filtering, not by the certificate selected via SNI.
 
 Certificate loading details are available in the debug log.
 
@@ -157,6 +157,7 @@ Certificate loading details are available in the debug log.
 - (lubepi) **CHANGED**: IP/CIDR parsing is now strict: malformed IPv4/IPv6 literals and invalid prefixes are rejected at startup instead of being silently interpreted. IPv4-mapped IPv6 CIDRs such as `::ffff:192.168.0.0/24` are normalized to the IPv4 prefix (here `/120`); ambiguous prefixes 33–95 are rejected
 - (lubepi) **FIXED**: Certificate collections whose names contain dots or other special characters now use an encoded state ID (`cert_<hex>`) instead of creating malformed/nested ioBroker object paths; simple names (e.g. `acme`, `default`) keep their existing state IDs. Existing states for special-character names should be removed and recreated
 - (lubepi) **CHANGED**: Request and proxy-error logs now omit query strings and fragments, and repeated identical non-transient proxy errors are logged at most once per minute (with a suppressed-message count) to avoid leaking tokens into logs and log flooding
+- (lubepi) **ENHANCED**: Corrected README documentation for SNI/Host handling: connections without SNI use the ioBroker default certificate and requests are routed by the HTTP Host header; SNI and Host are not cross-checked
 
 ### 1.1.0 (2026-12-18)
 - (@GermanBluefox) The used HTTP and HTTPS ports are reported to js-controller 8, which warns when a port is used twice
