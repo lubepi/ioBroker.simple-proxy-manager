@@ -182,6 +182,14 @@
   "objects": [],
   "instanceObjects": [
     {
+      "_id": "certificates",
+      "type": "folder",
+      "common": {
+        "name": "Certificates"
+      },
+      "native": {}
+    },
+    {
       "_id": "info",
       "type": "channel",
       "common": {
