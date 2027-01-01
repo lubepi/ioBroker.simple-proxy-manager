@@ -23,6 +23,9 @@ const PROXY_ERROR_LOG_INTERVAL_MS = 60000;
  * @returns {Promise<boolean>} true if js-controller registered it
  */
 async function registerUsedResource(adapter, type, data) {
+    if (adapter.stopping) {
+        return false;
+    }
     if (
         typeof adapter.registerUsedResource !== 'function' ||
         typeof adapter.supportsFeature !== 'function' ||
@@ -34,7 +37,9 @@ async function registerUsedResource(adapter, type, data) {
         await adapter.registerUsedResource(type, data);
         return true;
     } catch (err) {
-        adapter.log.warn(`Cannot report the used ${type} ${JSON.stringify(data)} to js-controller: ${err.message}`);
+        if (!adapter.stopping) {
+            adapter.log.warn(`Cannot report the used ${type} ${JSON.stringify(data)} to js-controller: ${err.message}`);
+        }
         return false;
     }
 }
@@ -60,6 +65,7 @@ class SimpleProxyManager extends utils.Adapter {
         this.invalidCertHosts = new Set(); // hostnames with configured but unavailable certificate
         this.httpsListening = false;
         this.httpListening = false;
+        this.stopping = false;
         this.backends = Object.create(null);
         this.hstsHeader = null;
     }
@@ -1542,6 +1548,9 @@ class SimpleProxyManager extends utils.Adapter {
         });
 
         this.httpsServer.listen(httpsPort, '::', () => {
+            if (this.stopping) {
+                return;
+            }
             this.log.info(`HTTPS reverse proxy running on port ${httpsPort} (IPv4 + IPv6)`);
             this.httpsListening = true;
             this.updateConnectionState();
@@ -1576,6 +1585,9 @@ class SimpleProxyManager extends utils.Adapter {
         });
 
         this.httpServer.listen(httpPort, '::', () => {
+            if (this.stopping) {
+                return;
+            }
             this.log.info(`HTTP server running on port ${httpPort} (IPv4 + IPv6)`);
             this.httpListening = true;
             this.updateConnectionState();
@@ -1663,6 +1675,7 @@ class SimpleProxyManager extends utils.Adapter {
     // ============ ADAPTER STOP ============
 
     onUnload(callback) {
+        this.stopping = true;
         try {
             this.log.info('Reverse proxy stopping...');
 

@@ -163,6 +163,7 @@ Certificate loading details are available in the debug log.
 - (lubepi) **CHANGED**: Added optional `hstsIncludeSubDomains` setting (default: true, preserving existing behavior); the HSTS header is now also sent on HTTPS 421 and 503 error responses
 - (lubepi) **CHANGED**: All client-supplied forwarding headers (`X-Forwarded-*`, `Forwarded`, `X-Real-IP`, `X-Original-URL`, `X-Rewrite-URL`) are removed before proxying; only socket-derived `X-Forwarded-For/Proto/Host/Port` values added by the proxy reach backends. Clients that relied on custom forwarding headers must be adjusted
 - (lubepi) **FIXED**: Certificate reload now also detects private key changes when the certificate PEM itself is unchanged
+- (lubepi) **FIXED**: Suppressed spurious "Cannot report the used tcpPort ... Adapter stopped" warnings when the adapter stops immediately after startup
 
 ### 1.1.0 (2026-12-18)
 - (@GermanBluefox) The used HTTP and HTTPS ports are reported to js-controller 8, which warns when a port is used twice
