@@ -669,5 +669,86 @@ tests.integration(path.join(__dirname, '..', '..'), {
                 assert.equal(harness.hasLog('Unsupported target URL protocol'), true);
             });
         });
+
+        suite('Fail-fast on malformed CIDR literals', getHarness => {
+            let harness;
+
+            before(() => {
+                harness = getHarness();
+            });
+
+            it('terminates when a CIDR contains an empty IPv4 octet', async function () {
+                this.timeout(30000);
+
+                await harness.changeAdapterConfig(harness.adapterName, {
+                    native: {
+                        httpsPort: 30444,
+                        httpPort: 30081,
+                        backends: [
+                            {
+                                enabled: true,
+                                hostname: 'cidr-format.local',
+                                target: 'http://127.0.0.1:3016',
+                                allowedNetworks: '192.168..0/24',
+                                changeOrigin: false,
+                                certificate: '',
+                            },
+                        ],
+                    },
+                });
+
+                const stopInfo = await waitForAdapterFailure(harness);
+                assert.notEqual(stopInfo, undefined);
+                assert.equal(harness.hasLog('Invalid CIDR entry'), true);
+            });
+        });
+
+        suite('IPv4-mapped CIDR normalization', getHarness => {
+            let harness;
+
+            before(() => {
+                harness = getHarness();
+            });
+
+            it('treats ::ffff:<IPv4>/24 as an IPv4 /24 network', async function () {
+                this.timeout(60000);
+
+                await prepareCertificates(harness, 'acme5');
+                await harness.changeAdapterConfig(harness.adapterName, {
+                    native: {
+                        httpsPort: 30443,
+                        httpPort: 30080,
+                        backends: [
+                            {
+                                enabled: true,
+                                hostname: 'mapped.local',
+                                target: 'http://127.0.0.1:3016',
+                                allowedNetworks: '::ffff:192.168.0.0/24',
+                                changeOrigin: false,
+                                certificate: '',
+                            },
+                            {
+                                enabled: true,
+                                hostname: 'local.local',
+                                target: 'http://127.0.0.1:3016',
+                                allowedNetworks: '127.0.0.0/8',
+                                changeOrigin: false,
+                                certificate: '',
+                            },
+                        ],
+                    },
+                });
+
+                try {
+                    await harness.startAdapterAndWait();
+                    await waitForLog(harness, 'HTTP server running');
+
+                    assert.equal(await requestStatus(30080, 'mapped.local'), 403);
+                    assert.equal(await requestStatus(30080, 'local.local'), 502);
+                } finally {
+                    await harness.stopAdapter();
+                }
+            });
+        });
     },
 });

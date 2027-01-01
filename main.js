@@ -843,13 +843,31 @@ class SimpleProxyManager extends utils.Adapter {
 
     // ============ IP PARSING (CIDR) ============
 
-    static parseIPv4(ip) {
+    static parseIPv4Octets(ip) {
+        if (!ip || typeof ip !== 'string') {
+            return null;
+        }
         const parts = ip.split('.');
         if (parts.length !== 4) {
             return null;
         }
-        const bytes = parts.map(Number);
-        if (bytes.some(b => isNaN(b) || b < 0 || b > 255)) {
+        const bytes = [];
+        for (const part of parts) {
+            if (!/^(0|[1-9]\d{0,2})$/.test(part)) {
+                return null;
+            }
+            const value = Number(part);
+            if (value > 255) {
+                return null;
+            }
+            bytes.push(value);
+        }
+        return bytes;
+    }
+
+    static parseIPv4(ip) {
+        const bytes = SimpleProxyManager.parseIPv4Octets(ip);
+        if (!bytes) {
             return null;
         }
         // Return as 16-byte IPv6-mapped IPv4 address (::ffff:x.x.x.x)
@@ -858,10 +876,27 @@ class SimpleProxyManager extends utils.Adapter {
     }
 
     static parseIPv6(ip) {
-        if (ip.startsWith('::ffff:') && ip.includes('.')) {
-            return SimpleProxyManager.parseIPv4(ip.substring(7));
+        if (!ip || typeof ip !== 'string') {
+            return null;
         }
-        const halves = ip.split('::');
+        if (ip.includes('%')) {
+            return null;
+        }
+        let address = ip;
+        if (address.includes('.')) {
+            const lastColon = address.lastIndexOf(':');
+            if (lastColon === -1) {
+                return null;
+            }
+            const octets = SimpleProxyManager.parseIPv4Octets(address.slice(lastColon + 1));
+            if (!octets) {
+                return null;
+            }
+            const high = ((octets[0] << 8) | octets[1]).toString(16);
+            const low = ((octets[2] << 8) | octets[3]).toString(16);
+            address = `${address.slice(0, lastColon + 1)}${high}:${low}`;
+        }
+        const halves = address.split('::');
         if (halves.length > 2) {
             return null;
         }
@@ -870,34 +905,34 @@ class SimpleProxyManager extends utils.Adapter {
             const left = halves[0] ? halves[0].split(':') : [];
             const right = halves[1] ? halves[1].split(':') : [];
             const missing = 8 - left.length - right.length;
-            if (missing < 0) {
+            if (missing < 1) {
                 return null;
             }
             groups = [...left, ...Array(missing).fill('0'), ...right];
         } else {
-            groups = ip.split(':');
+            groups = address.split(':');
         }
         if (groups.length !== 8) {
             return null;
         }
         const bytes = [];
-        for (const g of groups) {
-            const val = parseInt(g, 16);
-            if (isNaN(val) || val < 0 || val > 0xffff) {
+        for (const group of groups) {
+            if (!/^[0-9a-fA-F]{1,4}$/.test(group)) {
                 return null;
             }
-            bytes.push((val >> 8) & 0xff, val & 0xff);
+            const value = parseInt(group, 16);
+            bytes.push((value >> 8) & 0xff, value & 0xff);
         }
         return bytes;
     }
 
     static parseIP(ip) {
-        if (!ip) {
+        if (!ip || typeof ip !== 'string') {
             return null;
         }
         ip = ip.trim();
-        if (ip.startsWith('::ffff:') && ip.includes('.')) {
-            return SimpleProxyManager.parseIPv4(ip.substring(7));
+        if (!ip) {
+            return null;
         }
         if (ip.includes(':')) {
             return SimpleProxyManager.parseIPv6(ip);
@@ -906,6 +941,9 @@ class SimpleProxyManager extends utils.Adapter {
     }
 
     static parseCIDR(cidr) {
+        if (!cidr || typeof cidr !== 'string') {
+            return null;
+        }
         cidr = cidr.trim();
         const parts = cidr.split('/');
         if (parts.length < 1 || parts.length > 2) {
@@ -915,7 +953,7 @@ class SimpleProxyManager extends utils.Adapter {
         if (!ipStr) {
             return null;
         }
-        const isV6 = ipStr.includes(':');
+        const isIPv6 = ipStr.includes(':');
         const bytes = SimpleProxyManager.parseIP(ipStr);
         if (!bytes) {
             return null;
@@ -923,20 +961,32 @@ class SimpleProxyManager extends utils.Adapter {
         let prefixLen;
         if (parts.length === 2) {
             const prefixStr = parts[1];
-            if (!/^\d+$/.test(prefixStr)) {
+            if (!/^(0|[1-9]\d{0,2})$/.test(prefixStr)) {
                 return null;
             }
-            prefixLen = parseInt(prefixStr, 10);
-            // IPv4 prefixes are shifted by 96 bits (128 − 32) to match
-            // the IPv6-mapped IPv4 representation used internally.
-            if (!isV6) {
-                prefixLen += 96;
+            prefixLen = Number(prefixStr);
+        } else {
+            prefixLen = isIPv6 ? 128 : 32;
+        }
+        const isIPv4Mapped = bytes.slice(0, 10).every(b => b === 0) && bytes[10] === 0xff && bytes[11] === 0xff;
+        if (isIPv6) {
+            if (isIPv4Mapped) {
+                if (prefixLen <= 32) {
+                    prefixLen += 96;
+                } else if (prefixLen < 96) {
+                    return null;
+                }
+            }
+            if (prefixLen < 0 || prefixLen > 128) {
+                return null;
             }
         } else {
-            prefixLen = 128;
-        }
-        if (prefixLen < 0 || prefixLen > 128) {
-            return null;
+            if (prefixLen < 0 || prefixLen > 32) {
+                return null;
+            }
+            // IPv4 prefixes are shifted by 96 bits (128 − 32) to match
+            // the IPv6-mapped IPv4 representation used internally.
+            prefixLen += 96;
         }
         return { bytes, prefixLen };
     }

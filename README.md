@@ -154,6 +154,7 @@ Certificate loading details are available in the debug log.
 - (lubepi) **CHANGED**: Localhost (`127.0.0.1`/`::1`) is no longer allowed implicitly when `allowedNetworks` is configured; add it explicitly to the list if local access is needed. IP filtering is now applied before HTTP↔HTTPS redirects, so denied clients receive 403 instead of 301/302
 - (lubepi) **CHANGED**: Invalid server/backend configurations now terminate at startup with a clear error instead of being silently tolerated: duplicate hostnames (case-insensitive), non-`http:`/`https:` target URLs, invalid ports (`httpPort: 0` no longer falls back to 80), invalid `certCheckHours`/`certWarnDays`/`hstsMaxAge` values and non-string certificate values. The admin UI now enforces `httpPort >= 1` and `acmePort <= 65535`
 - (lubepi) **FIXED**: Stopping the adapter now closes active keep-alive connections and tracked WebSocket upgrade sockets so the process can terminate promptly and release its ports
+- (lubepi) **CHANGED**: IP/CIDR parsing is now strict: malformed IPv4/IPv6 literals and invalid prefixes are rejected at startup instead of being silently interpreted. IPv4-mapped IPv6 CIDRs such as `::ffff:192.168.0.0/24` are normalized to the IPv4 prefix (here `/120`); ambiguous prefixes 33–95 are rejected
 
 ### 1.1.0 (2026-12-18)
 - (@GermanBluefox) The used HTTP and HTTPS ports are reported to js-controller 8, which warns when a port is used twice
