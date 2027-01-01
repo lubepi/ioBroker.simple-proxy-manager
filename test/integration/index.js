@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
 const https = require('node:https');
+const net = require('node:net');
 const path = require('path');
 const assert = require('node:assert/strict');
 const { tests } = require('@iobroker/testing');
@@ -163,6 +164,35 @@ function requestResponse(port, hostHeader, secure = false, requestPath = '/', ex
 
 async function requestStatus(port, hostHeader, secure = false, requestPath = '/') {
     return (await requestResponse(port, hostHeader, secure, requestPath)).statusCode;
+}
+
+function rawUpgrade(port, hostHeader) {
+    return new Promise(resolve => {
+        let settled = false;
+        const socket = net.connect(port, '127.0.0.1', () => {
+            socket.write(
+                `GET / HTTP/1.1\r\nHost: ${hostHeader}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n`,
+            );
+        });
+        let data = '';
+        const finish = () => {
+            if (settled) {
+                return;
+            }
+            settled = true;
+            socket.destroy();
+            resolve(data);
+        };
+        socket.setTimeout(3000, finish);
+        socket.on('data', chunk => {
+            data += chunk.toString();
+            if (data.includes('\r\n\r\n')) {
+                finish();
+            }
+        });
+        socket.on('close', finish);
+        socket.on('error', finish);
+    });
 }
 
 function waitForAdapterFailure(harness, timeoutMs = 15000) {
@@ -987,6 +1017,238 @@ tests.integration(path.join(__dirname, '..', '..'), {
                         backendServer.closeAllConnections();
                     }
                     await new Promise(resolve => backendServer.close(resolve));
+                }
+            });
+        });
+
+        suite('SNI and no-SNI behavior', getHarness => {
+            let harness;
+
+            before(() => {
+                harness = getHarness();
+            });
+
+            it('routes no-SNI connections by Host and rejects unknown SNI', async function () {
+                this.timeout(60000);
+
+                await prepareCertificates(harness, 'acme5');
+                await harness.changeAdapterConfig(harness.adapterName, {
+                    native: {
+                        httpsPort: 35443,
+                        httpPort: 35080,
+                        backends: [
+                            {
+                                enabled: true,
+                                hostname: 'sni-test.local',
+                                target: 'http://127.0.0.1:3020',
+                                allowedNetworks: '',
+                                changeOrigin: false,
+                                certificate: 'acme',
+                            },
+                        ],
+                    },
+                });
+
+                try {
+                    await harness.startAdapterAndWait();
+                    await waitForLog(harness, 'HTTPS reverse proxy running');
+
+                    const noSniResult = await new Promise((resolve, reject) => {
+                        const req = https.request(
+                            {
+                                hostname: '127.0.0.1',
+                                port: 35443,
+                                path: '/',
+                                method: 'GET',
+                                rejectUnauthorized: false,
+                                headers: { Host: 'sni-test.local', Connection: 'close' },
+                            },
+                            res => {
+                                res.resume();
+                                res.on('end', () => resolve({ statusCode: res.statusCode }));
+                            },
+                        );
+                        req.on('error', reject);
+                        req.end();
+                    });
+                    assert.equal(noSniResult.statusCode, 502);
+
+                    const unknownSniError = await new Promise(resolve => {
+                        const req = https.request(
+                            {
+                                hostname: '127.0.0.1',
+                                port: 35443,
+                                path: '/',
+                                method: 'GET',
+                                servername: 'unknown.local',
+                                rejectUnauthorized: false,
+                                headers: { Host: 'sni-test.local', Connection: 'close' },
+                            },
+                            res => {
+                                res.resume();
+                                resolve(null);
+                            },
+                        );
+                        req.on('error', err => resolve(err));
+                        req.end();
+                    });
+                    assert.ok(unknownSniError, 'unknown SNI must fail the TLS handshake');
+                } finally {
+                    await harness.stopAdapter();
+                }
+            });
+        });
+
+        suite('WebSocket filtering', getHarness => {
+            let harness;
+
+            before(() => {
+                harness = getHarness();
+            });
+
+            it('forwards allowed upgrades and rejects IP-filtered or protocol-mismatched ones', async function () {
+                this.timeout(60000);
+
+                await prepareCertificates(harness, 'acme5');
+
+                let upgradeCount = 0;
+                const wsBackendSockets = new Set();
+                const wsBackend = http.createServer();
+                wsBackend.on('upgrade', (req, socket) => {
+                    upgradeCount++;
+                    wsBackendSockets.add(socket);
+                    socket.once('close', () => wsBackendSockets.delete(socket));
+                    socket.write(
+                        'HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n',
+                    );
+                });
+                await new Promise((resolve, reject) => {
+                    wsBackend.once('error', reject);
+                    wsBackend.listen(0, '127.0.0.1', resolve);
+                });
+                const wsBackendPort = wsBackend.address().port;
+
+                await harness.changeAdapterConfig(harness.adapterName, {
+                    native: {
+                        httpsPort: 36443,
+                        httpPort: 36080,
+                        backends: [
+                            {
+                                enabled: true,
+                                hostname: 'ws-open.local',
+                                target: `http://127.0.0.1:${wsBackendPort}`,
+                                allowedNetworks: '',
+                                changeOrigin: false,
+                                certificate: '',
+                            },
+                            {
+                                enabled: true,
+                                hostname: 'ws-restricted.local',
+                                target: `http://127.0.0.1:${wsBackendPort}`,
+                                allowedNetworks: '10.0.0.0/8',
+                                changeOrigin: false,
+                                certificate: '',
+                            },
+                            {
+                                enabled: true,
+                                hostname: 'ws-cert.local',
+                                target: `http://127.0.0.1:${wsBackendPort}`,
+                                allowedNetworks: '',
+                                changeOrigin: false,
+                                certificate: 'acme',
+                            },
+                        ],
+                    },
+                });
+
+                try {
+                    await harness.startAdapterAndWait();
+                    await waitForLog(harness, 'HTTP server running');
+
+                    const openResponse = await rawUpgrade(36080, 'ws-open.local');
+                    assert.ok(openResponse.includes('101 Switching Protocols'));
+                    assert.equal(upgradeCount, 1);
+
+                    const restrictedResponse = await rawUpgrade(36080, 'ws-restricted.local');
+                    assert.equal(restrictedResponse.includes('101'), false);
+
+                    const certResponse = await rawUpgrade(36080, 'ws-cert.local');
+                    assert.equal(certResponse.includes('101'), false);
+                    assert.equal(upgradeCount, 1);
+                } finally {
+                    await harness.stopAdapter();
+                    for (const socket of wsBackendSockets) {
+                        socket.destroy();
+                    }
+                    if (typeof wsBackend.closeAllConnections === 'function') {
+                        wsBackend.closeAllConnections();
+                    }
+                    await new Promise(resolve => wsBackend.close(resolve));
+                }
+            });
+        });
+
+        suite('Protocol redirects', getHarness => {
+            let harness;
+
+            before(() => {
+                harness = getHarness();
+            });
+
+            it('redirects between HTTP and HTTPS and enforces IP filtering first', async function () {
+                this.timeout(60000);
+
+                await prepareCertificates(harness, 'acme5');
+                await harness.changeAdapterConfig(harness.adapterName, {
+                    native: {
+                        httpsPort: 37443,
+                        httpPort: 37080,
+                        backends: [
+                            {
+                                enabled: true,
+                                hostname: 'redirect-cert.local',
+                                target: 'http://127.0.0.1:3022',
+                                allowedNetworks: '',
+                                changeOrigin: false,
+                                certificate: 'acme',
+                            },
+                            {
+                                enabled: true,
+                                hostname: 'redirect-http.local',
+                                target: 'http://127.0.0.1:3022',
+                                allowedNetworks: '',
+                                changeOrigin: false,
+                                certificate: '',
+                            },
+                            {
+                                enabled: true,
+                                hostname: 'redirect-restricted.local',
+                                target: 'http://127.0.0.1:3022',
+                                allowedNetworks: '10.0.0.0/8',
+                                changeOrigin: false,
+                                certificate: 'acme',
+                            },
+                        ],
+                    },
+                });
+
+                try {
+                    await harness.startAdapterAndWait();
+                    await waitForLog(harness, 'HTTP server running');
+                    await waitForLog(harness, 'HTTPS reverse proxy running');
+
+                    const httpToHttps = await requestResponse(37080, 'redirect-cert.local', false, '/foo?x=1');
+                    assert.equal(httpToHttps.statusCode, 301);
+                    assert.equal(httpToHttps.headers.location, 'https://redirect-cert.local:37443/foo?x=1');
+
+                    const restricted = await requestResponse(37080, 'redirect-restricted.local');
+                    assert.equal(restricted.statusCode, 403);
+
+                    const httpsToHttp = await requestResponse(37443, 'redirect-http.local', true, '/foo');
+                    assert.equal(httpsToHttp.statusCode, 302);
+                    assert.equal(httpsToHttp.headers.location, 'http://redirect-http.local:37080/foo');
+                } finally {
+                    await harness.stopAdapter();
                 }
             });
         });
