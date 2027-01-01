@@ -158,6 +158,7 @@ Certificate loading details are available in the debug log.
 - (lubepi) **FIXED**: Certificate collections whose names contain dots or other special characters now use an encoded state ID (`cert_<hex>`) instead of creating malformed/nested ioBroker object paths; simple names (e.g. `acme`, `default`) keep their existing state IDs. Existing states for special-character names should be removed and recreated
 - (lubepi) **CHANGED**: Request and proxy-error logs now omit query strings and fragments, and repeated identical non-transient proxy errors are logged at most once per minute (with a suppressed-message count) to avoid leaking tokens into logs and log flooding
 - (lubepi) **ENHANCED**: Corrected README documentation for SNI/Host handling: connections without SNI use the ioBroker default certificate and requests are routed by the HTTP Host header; SNI and Host are not cross-checked
+- (lubepi) **ENHANCED**: The HTTPS server now explicitly requires TLS 1.2 or newer (matching Node.js defaults; no behavior change for TLS 1.2+ clients)
 
 ### 1.1.0 (2026-12-18)
 - (@GermanBluefox) The used HTTP and HTTPS ports are reported to js-controller 8, which warns when a port is used twice

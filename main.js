@@ -1458,6 +1458,7 @@ class SimpleProxyManager extends utils.Adapter {
         this.httpsServer = https.createServer(
             {
                 ...sslOptions,
+                minVersion: 'TLSv1.2',
                 SNICallback: (servername, cb) => {
                     const name = (servername || '').toLowerCase();
                     const ctx = this.certContexts[name];
