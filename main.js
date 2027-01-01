@@ -50,6 +50,7 @@ class SimpleProxyManager extends utils.Adapter {
         this.httpServer = null;
         this.proxy = null;
         this.certCheckInterval = null;
+        this.activeSockets = new Set();
         this.certContexts = Object.create(null); // hostname -> tls.SecureContext
         this.certPemCache = Object.create(null); // collectionName -> cert PEM string (change detection)
         this.invalidCertHosts = new Set(); // hostnames with configured but unavailable certificate
@@ -740,6 +741,16 @@ class SimpleProxyManager extends utils.Adapter {
     }
 
     /**
+     * Tracks a WebSocket upgrade socket so it can be destroyed on unload.
+     *
+     * @param socket - The upgraded network socket
+     */
+    trackSocket(socket) {
+        this.activeSockets.add(socket);
+        socket.once('close', () => this.activeSockets.delete(socket));
+    }
+
+    /**
      * Builds a robust proxy error text. Some socket errors have an empty
      * message, so we also include code/system fields as fallback.
      *
@@ -1347,6 +1358,7 @@ class SimpleProxyManager extends utils.Adapter {
         );
 
         this.httpsServer.on('upgrade', (req, socket, head) => {
+            this.trackSocket(socket);
             this.handleUpgrade(req, socket, head);
         });
 
@@ -1382,6 +1394,7 @@ class SimpleProxyManager extends utils.Adapter {
         });
 
         this.httpServer.on('upgrade', (req, socket, head) => {
+            this.trackSocket(socket);
             this.handleUpgrade(req, socket, head);
         });
 
@@ -1499,14 +1512,30 @@ class SimpleProxyManager extends utils.Adapter {
 
             if (this.httpsServer) {
                 this.httpsServer.close();
+                if (typeof this.httpsServer.closeAllConnections === 'function') {
+                    this.httpsServer.closeAllConnections();
+                }
+                this.httpsServer = null;
             }
 
             if (this.httpServer) {
                 this.httpServer.close();
+                if (typeof this.httpServer.closeAllConnections === 'function') {
+                    this.httpServer.closeAllConnections();
+                }
+                this.httpServer = null;
             }
+
+            for (const socket of this.activeSockets) {
+                if (!socket.destroyed) {
+                    socket.destroy();
+                }
+            }
+            this.activeSockets.clear();
 
             if (this.proxy) {
                 this.proxy.close();
+                this.proxy = null;
             }
 
             this.httpsListening = false;

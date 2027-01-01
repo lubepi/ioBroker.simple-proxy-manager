@@ -153,6 +153,7 @@ Certificate loading details are available in the debug log.
 - (lubepi) **FIXED**: ACME challenge forwarding now only accepts paths of the form `/.well-known/acme-challenge/<token>` and rejects path traversal or encoded separators instead of forwarding every matching prefix to the ACME adapter
 - (lubepi) **CHANGED**: Localhost (`127.0.0.1`/`::1`) is no longer allowed implicitly when `allowedNetworks` is configured; add it explicitly to the list if local access is needed. IP filtering is now applied before HTTP↔HTTPS redirects, so denied clients receive 403 instead of 301/302
 - (lubepi) **CHANGED**: Invalid server/backend configurations now terminate at startup with a clear error instead of being silently tolerated: duplicate hostnames (case-insensitive), non-`http:`/`https:` target URLs, invalid ports (`httpPort: 0` no longer falls back to 80), invalid `certCheckHours`/`certWarnDays`/`hstsMaxAge` values and non-string certificate values. The admin UI now enforces `httpPort >= 1` and `acmePort <= 65535`
+- (lubepi) **FIXED**: Stopping the adapter now closes active keep-alive connections and tracked WebSocket upgrade sockets so the process can terminate promptly and release its ports
 
 ### 1.1.0 (2026-12-18)
 - (@GermanBluefox) The used HTTP and HTTPS ports are reported to js-controller 8, which warns when a port is used twice
