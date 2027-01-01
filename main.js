@@ -344,7 +344,7 @@ class SimpleProxyManager extends utils.Adapter {
                 }
 
                 // Default certificate for HTTPS server
-                if (collName === defaultCertName || !defaultSslOptions) {
+                if (collName === defaultCertName) {
                     defaultSslOptions = { key: resolved.key, cert: resolved.cert };
                 }
 
@@ -369,7 +369,7 @@ class SimpleProxyManager extends utils.Adapter {
             }
 
             if (!defaultSslOptions) {
-                this.log.error('All configured certificate collections failed to load – HTTPS server cannot start');
+                this.log.error('Default certificate collection is unavailable – HTTPS server cannot start');
                 return null;
             }
 
@@ -475,7 +475,7 @@ class SimpleProxyManager extends utils.Adapter {
                     }
 
                     // Track default cert – needed to update the server's base SecureContext
-                    if (collName === defaultCertName || !newDefault) {
+                    if (collName === defaultCertName) {
                         newDefault = resolved;
                     }
                 } catch (e) {
