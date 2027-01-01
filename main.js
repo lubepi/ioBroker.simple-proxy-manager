@@ -316,7 +316,7 @@ class SimpleProxyManager extends utils.Adapter {
         const namedKey = certificates[`${collectionName}Private`];
         const namedCert = certificates[`${collectionName}Chained`] || certificates[`${collectionName}Public`];
         if (namedKey && namedCert) {
-            return { key: namedKey, cert: namedCert, tsExpires: null, domains: [] };
+            return { key: namedKey, cert: namedCert };
         }
 
         if (!collections[collectionName]) {
@@ -346,8 +346,6 @@ class SimpleProxyManager extends utils.Adapter {
         return {
             key,
             cert,
-            tsExpires: coll.tsExpires || null,
-            domains: coll.domains || [],
         };
     }
 
