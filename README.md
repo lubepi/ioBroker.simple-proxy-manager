@@ -45,6 +45,7 @@ Simple HTTPS/HTTP reverse proxy manager for ioBroker.
 | ACME Adapter Port   | 0        | Internal port of the ACME adapter (0 = disabled)                                                     |
 | Enable HSTS         | ✓        | Strict-Transport-Security header (HTTPS only)                                                        |
 | HSTS max-age        | 31536000 | HSTS validity duration in seconds (1 year)                                                           |
+| Include subdomains  | ✓        | Add `includeSubDomains` to the HSTS header (default: enabled)                                        |
 | Check interval      | 1        | How often certificates are checked (hours)                                                           |
 | Expiry warning      | 0        | Warn X days before expiry (0 = disabled)                                                             |
 | Log security events | ✗        | Log denied access (IP filtering, WebSocket) as warning entries                                       |
@@ -159,6 +160,7 @@ Certificate loading details are available in the debug log.
 - (lubepi) **CHANGED**: Request and proxy-error logs now omit query strings and fragments, and repeated identical non-transient proxy errors are logged at most once per minute (with a suppressed-message count) to avoid leaking tokens into logs and log flooding
 - (lubepi) **ENHANCED**: Corrected README documentation for SNI/Host handling: connections without SNI use the ioBroker default certificate and requests are routed by the HTTP Host header; SNI and Host are not cross-checked
 - (lubepi) **ENHANCED**: The HTTPS server now explicitly requires TLS 1.2 or newer (matching Node.js defaults; no behavior change for TLS 1.2+ clients)
+- (lubepi) **CHANGED**: Added optional `hstsIncludeSubDomains` setting (default: true, preserving existing behavior); the HSTS header is now also sent on HTTPS 421 and 503 error responses
 
 ### 1.1.0 (2026-12-18)
 - (@GermanBluefox) The used HTTP and HTTPS ports are reported to js-controller 8, which warns when a port is used twice

@@ -107,6 +107,13 @@ class SimpleProxyManager extends utils.Adapter {
         ) {
             return `Configuration error: hstsMaxAge must be a non-negative integer (received ${JSON.stringify(config.hstsMaxAge)}).`;
         }
+        if (
+            config.hstsIncludeSubDomains !== undefined &&
+            config.hstsIncludeSubDomains !== null &&
+            typeof config.hstsIncludeSubDomains !== 'boolean'
+        ) {
+            return `Configuration error: hstsIncludeSubDomains must be a boolean (received ${JSON.stringify(config.hstsIncludeSubDomains)}).`;
+        }
         return null;
     }
 
@@ -246,7 +253,8 @@ class SimpleProxyManager extends utils.Adapter {
 
             // Prepare HSTS header (only relevant for HTTPS backends)
             if (config.enableHSTS) {
-                this.hstsHeader = `max-age=${config.hstsMaxAge ?? 31536000}; includeSubDomains`;
+                const includeSubDomains = config.hstsIncludeSubDomains !== false;
+                this.hstsHeader = `max-age=${config.hstsMaxAge ?? 31536000}${includeSubDomains ? '; includeSubDomains' : ''}`;
             }
 
             // Check ioBroker default certificate (mandatory prerequisite)
@@ -1173,7 +1181,11 @@ class SimpleProxyManager extends utils.Adapter {
 
             // Unknown host (should not happen – SNICallback rejects unknown hosts)
             if (!backend) {
-                res.writeHead(421, { 'Content-Type': 'text/html; charset=utf-8' });
+                const headers = { 'Content-Type': 'text/html; charset=utf-8' };
+                if (this.hstsHeader) {
+                    headers['Strict-Transport-Security'] = this.hstsHeader;
+                }
+                res.writeHead(421, headers);
                 res.end('<h1>421 Misdirected Request</h1>');
                 return;
             }
@@ -1205,7 +1217,11 @@ class SimpleProxyManager extends utils.Adapter {
 
             // Host requires HTTPS certificate, but no valid context is available.
             if (!this.hasReadyCertificateForHost(host)) {
-                res.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8' });
+                const headers = { 'Content-Type': 'text/html; charset=utf-8' };
+                if (this.hstsHeader) {
+                    headers['Strict-Transport-Security'] = this.hstsHeader;
+                }
+                res.writeHead(503, headers);
                 res.end('<h1>503 Service Unavailable</h1>');
                 return;
             }

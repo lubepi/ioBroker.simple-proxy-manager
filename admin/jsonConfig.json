@@ -74,6 +74,15 @@
           "min": 0,
           "help": "Default: 31536000 (1 year)"
         },
+        "hstsIncludeSubDomains": {
+          "type": "checkbox",
+          "label": "Include subdomains (includeSubDomains)",
+          "xs": 12,
+          "sm": 12,
+          "md": 4,
+          "lg": 4,
+          "xl": 4
+        },
         "_certHeader": {
           "type": "header",
           "text": "Certificate Monitoring",

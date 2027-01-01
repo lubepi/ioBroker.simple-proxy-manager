@@ -11,6 +11,7 @@
   "Enable HSTS (Strict-Transport-Security)": "启用 HSTS（Strict-Transport-Security）",
   "HSTS max-age (seconds)": "HSTS max-age（秒）",
   "Default: 31536000 (1 year)": "默认：31536000（1 年）",
+  "Include subdomains (includeSubDomains)": "包含子域名 (includeSubDomains)",
   "Certificate Monitoring": "证书监控",
   "Check interval (hours)": "检查间隔（小时）",
   "How often certificates are checked for changes. SNI contexts are automatically updated on renewal.": "证书检查更改的频率。SNI 上下文在续期时自动更新。",

@@ -11,6 +11,7 @@
   "Enable HSTS (Strict-Transport-Security)": "Включить HSTS (Strict-Transport-Security)",
   "HSTS max-age (seconds)": "HSTS max-age (секунды)",
   "Default: 31536000 (1 year)": "По умолчанию: 31536000 (1 год)",
+  "Include subdomains (includeSubDomains)": "Включать поддомены (includeSubDomains)",
   "Certificate Monitoring": "Мониторинг сертификатов",
   "Check interval (hours)": "Интервал проверки (часы)",
   "How often certificates are checked for changes. SNI contexts are automatically updated on renewal.": "Как часто проверяются сертификаты на изменения. SNI-контексты автоматически обновляются при продлении.",

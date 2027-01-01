@@ -138,7 +138,7 @@ async function assertAcmeChainIsUsable(harness, options) {
     }
 }
 
-function requestStatus(port, hostHeader, secure = false, requestPath = '/') {
+function requestResponse(port, hostHeader, secure = false, requestPath = '/', extraHeaders = {}, servername) {
     return new Promise((resolve, reject) => {
         const client = secure ? https : http;
         const req = client.request(
@@ -147,18 +147,22 @@ function requestStatus(port, hostHeader, secure = false, requestPath = '/') {
                 port,
                 path: requestPath,
                 method: 'GET',
-                servername: secure ? hostHeader.split(':')[0] : undefined,
+                servername: secure ? servername || hostHeader.split(':')[0] : undefined,
                 rejectUnauthorized: false,
-                headers: { Host: hostHeader, Connection: 'close' },
+                headers: { Host: hostHeader, Connection: 'close', ...extraHeaders },
             },
             res => {
                 res.resume();
-                res.on('end', () => resolve(res.statusCode));
+                res.on('end', () => resolve({ statusCode: res.statusCode, headers: res.headers }));
             },
         );
         req.on('error', reject);
         req.end();
     });
+}
+
+async function requestStatus(port, hostHeader, secure = false, requestPath = '/') {
+    return (await requestResponse(port, hostHeader, secure, requestPath)).statusCode;
 }
 
 function waitForAdapterFailure(harness, timeoutMs = 15000) {
@@ -833,6 +837,73 @@ tests.integration(path.join(__dirname, '..', '..'), {
                     assert.equal(await requestStatus(32080, 'log-test.local', false, '/path?token=secret-123'), 502);
                     await waitForLog(harness, '-> HTTP log-test.local/path');
                     assert.equal(harness.hasLog('secret-123'), false);
+                } finally {
+                    await harness.stopAdapter();
+                }
+            });
+        });
+
+        suite('HSTS header', getHarness => {
+            let harness;
+
+            before(() => {
+                harness = getHarness();
+            });
+
+            it('honors hstsIncludeSubDomains and sends HSTS on 403/421/503 responses', async function () {
+                this.timeout(90000);
+
+                await prepareCertificates(harness, 'acme5');
+                await harness.changeAdapterConfig(harness.adapterName, {
+                    native: {
+                        httpsPort: 33443,
+                        httpPort: 33080,
+                        enableHSTS: true,
+                        hstsMaxAge: 1234,
+                        hstsIncludeSubDomains: false,
+                        backends: [
+                            {
+                                enabled: true,
+                                hostname: 'hsts-cert.local',
+                                target: 'http://127.0.0.1:3019',
+                                allowedNetworks: '10.0.0.0/8',
+                                changeOrigin: false,
+                                certificate: 'acme',
+                            },
+                            {
+                                enabled: true,
+                                hostname: 'hsts-missing.local',
+                                target: 'http://127.0.0.1:3019',
+                                allowedNetworks: '',
+                                changeOrigin: false,
+                                certificate: 'missing-cert',
+                            },
+                        ],
+                    },
+                });
+
+                try {
+                    await harness.startAdapterAndWait();
+                    await waitForLog(harness, 'HTTPS reverse proxy running');
+
+                    const denied = await requestResponse(33443, 'hsts-cert.local', true);
+                    assert.equal(denied.statusCode, 403);
+                    assert.equal(denied.headers['strict-transport-security'], 'max-age=1234');
+
+                    const misdirected = await requestResponse(33443, 'unknown.local', true, '/', {}, 'hsts-cert.local');
+                    assert.equal(misdirected.statusCode, 421);
+                    assert.equal(misdirected.headers['strict-transport-security'], 'max-age=1234');
+
+                    const unavailable = await requestResponse(
+                        33443,
+                        'hsts-missing.local',
+                        true,
+                        '/',
+                        {},
+                        'hsts-cert.local',
+                    );
+                    assert.equal(unavailable.statusCode, 503);
+                    assert.equal(unavailable.headers['strict-transport-security'], 'max-age=1234');
                 } finally {
                     await harness.stopAdapter();
                 }
