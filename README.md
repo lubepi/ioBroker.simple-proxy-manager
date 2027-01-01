@@ -144,6 +144,7 @@ Certificate loading details are available in the debug log.
 
 ## Changelog
 ### **WORK IN PROGRESS**
+- (lubepi) **FIXED**: Malformed `Host` headers (for example with `@` or path suffixes) are now rejected with HTTP 400 instead of being forwarded to backends
 
 ### 1.1.0 (2026-12-18)
 - (@GermanBluefox) The used HTTP and HTTPS ports are reported to js-controller 8, which warns when a port is used twice

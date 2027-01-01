@@ -1,6 +1,8 @@
 /* global before, it */
 
 const fs = require('node:fs');
+const http = require('node:http');
+const https = require('node:https');
 const path = require('path');
 const assert = require('node:assert/strict');
 const { tests } = require('@iobroker/testing');
@@ -135,6 +137,29 @@ async function assertAcmeChainIsUsable(harness, options) {
     }
 }
 
+function requestStatus(port, hostHeader, secure = false) {
+    return new Promise((resolve, reject) => {
+        const client = secure ? https : http;
+        const req = client.request(
+            {
+                hostname: '127.0.0.1',
+                port,
+                path: '/',
+                method: 'GET',
+                servername: secure ? hostHeader.split(':')[0] : undefined,
+                rejectUnauthorized: false,
+                headers: { Host: hostHeader, Connection: 'close' },
+            },
+            res => {
+                res.resume();
+                res.on('end', () => resolve(res.statusCode));
+            },
+        );
+        req.on('error', reject);
+        req.end();
+    });
+}
+
 function waitForAdapterFailure(harness, timeoutMs = 15000) {
     return new Promise((resolve, reject) => {
         const cleanup = () => {
@@ -262,6 +287,65 @@ tests.integration(path.join(__dirname, '..', '..'), {
                     httpPort: 22080,
                     target: 'http://127.0.0.1:3003',
                 });
+            });
+        });
+
+        suite('Host header validation', getHarness => {
+            let harness;
+
+            before(() => {
+                harness = getHarness();
+            });
+
+            it('rejects malformed Host headers on HTTP and HTTPS', async function () {
+                this.timeout(60000);
+
+                await prepareCertificates(harness, 'acme5');
+                await harness.changeAdapterConfig(harness.adapterName, {
+                    native: {
+                        httpsPort: 23443,
+                        httpPort: 23080,
+                        backends: [
+                            {
+                                enabled: true,
+                                hostname: 'host-validation.local',
+                                target: 'http://127.0.0.1:3010',
+                                allowedNetworks: '',
+                                changeOrigin: false,
+                                certificate: '',
+                            },
+                        ],
+                    },
+                });
+
+                try {
+                    await harness.startAdapterAndWait();
+                    await waitForLog(harness, 'HTTP server running');
+                    await waitForLog(harness, 'HTTPS reverse proxy running');
+
+                    assert.equal(
+                        await requestStatus(23080, 'host-validation.local:80@evil.com'),
+                        400,
+                        'HTTPS/HTTP redirect request with @-suffix must be rejected',
+                    );
+                    assert.equal(
+                        await requestStatus(23080, 'host-validation.local:80/evil.com'),
+                        400,
+                        'request with slash in Host must be rejected',
+                    );
+                    assert.equal(
+                        await requestStatus(23443, 'host-validation.local:80@evil.com', true),
+                        400,
+                        'HTTPS request with malformed Host must be rejected',
+                    );
+                    assert.equal(
+                        await requestStatus(23080, 'host-validation.local:80'),
+                        502,
+                        'valid Host with port must reach the proxy',
+                    );
+                } finally {
+                    await harness.stopAdapter();
+                }
             });
         });
     },

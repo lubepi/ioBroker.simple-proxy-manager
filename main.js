@@ -502,6 +502,34 @@ class SimpleProxyManager extends utils.Adapter {
         );
     }
 
+    /**
+     * Parses a Host header strictly: configured hostname with optional numeric port.
+     * Returns the lower-case hostname or null if the header is malformed.
+     *
+     * @param hostHeader - Raw Host header value
+     */
+    static parseHostHeader(hostHeader) {
+        if (!hostHeader || typeof hostHeader !== 'string') {
+            return null;
+        }
+        const value = hostHeader.trim();
+        const match = /^([^:]+)(?::([1-9]\d{0,4}))?$/.exec(value);
+        if (!match) {
+            return null;
+        }
+        const hostname = match[1].toLowerCase();
+        if (!SimpleProxyManager.isValidHostname(hostname)) {
+            return null;
+        }
+        if (match[2] !== undefined) {
+            const port = Number(match[2]);
+            if (!Number.isInteger(port) || port < 1 || port > 65535) {
+                return null;
+            }
+        }
+        return hostname;
+    }
+
     // ============ PER-CERTIFICATE STATE OBJECTS ============
 
     /**
@@ -862,7 +890,16 @@ class SimpleProxyManager extends utils.Adapter {
     handleRequest(req, res) {
         try {
             this.stripForwardedHeaders(req);
-            const host = (req.headers.host || '').split(':')[0].toLowerCase();
+            const host = SimpleProxyManager.parseHostHeader(req.headers.host);
+            if (!host) {
+                const headers = { 'Content-Type': 'text/html; charset=utf-8' };
+                if (this.hstsHeader) {
+                    headers['Strict-Transport-Security'] = this.hstsHeader;
+                }
+                res.writeHead(400, headers);
+                res.end('<h1>400 Bad Request</h1>');
+                return;
+            }
             const clientIP = this.getClientIP(req);
             const backend = this.backends[host];
 
@@ -946,6 +983,13 @@ class SimpleProxyManager extends utils.Adapter {
     handleHttpRequest(req, res) {
         try {
             this.stripForwardedHeaders(req);
+            const host = SimpleProxyManager.parseHostHeader(req.headers.host);
+            if (!host) {
+                res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
+                res.end('<h1>400 Bad Request</h1>');
+                return;
+            }
+
             // Forward ACME challenge (only when acmePort is configured)
             if (this.config.acmePort && req.url.startsWith('/.well-known/acme-challenge/')) {
                 this.proxy.web(req, res, {
@@ -954,7 +998,6 @@ class SimpleProxyManager extends utils.Adapter {
                 return;
             }
 
-            const host = (req.headers.host || '').split(':')[0].toLowerCase();
             const clientIP = this.getClientIP(req);
             const backend = this.backends[host];
 
@@ -1021,7 +1064,11 @@ class SimpleProxyManager extends utils.Adapter {
     handleUpgrade(req, socket, head) {
         try {
             this.stripForwardedHeaders(req);
-            const host = (req.headers.host || '').split(':')[0].toLowerCase();
+            const host = SimpleProxyManager.parseHostHeader(req.headers.host);
+            if (!host) {
+                socket.destroy();
+                return;
+            }
             const clientIP = this.getClientIP(req);
             const backend = this.backends[host];
             const isHttps = req.socket.encrypted;
@@ -1091,7 +1138,7 @@ class SimpleProxyManager extends utils.Adapter {
         this.proxy.on('error', (err, req, res) => {
             try {
                 const hostHeader = req && req.headers ? req.headers.host : '';
-                const host = (typeof hostHeader === 'string' ? hostHeader : '').split(':')[0].toLowerCase();
+                const host = SimpleProxyManager.parseHostHeader(hostHeader) || '';
                 const backend = host ? this.backends[host] : null;
                 const target = (backend && backend.target) || 'unknown target';
                 const method = (req && req.method) || '?';
