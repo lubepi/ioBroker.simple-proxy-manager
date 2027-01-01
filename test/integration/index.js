@@ -348,5 +348,45 @@ tests.integration(path.join(__dirname, '..', '..'), {
                 }
             });
         });
+
+        suite('Prototype-safe backend lookup', getHarness => {
+            let harness;
+
+            before(() => {
+                harness = getHarness();
+            });
+
+            it('returns 404 for Host: constructor instead of treating it as a backend', async function () {
+                this.timeout(60000);
+
+                await prepareCertificates(harness, 'acme5');
+                await harness.changeAdapterConfig(harness.adapterName, {
+                    native: {
+                        httpsPort: 24443,
+                        httpPort: 24080,
+                        backends: [
+                            {
+                                enabled: true,
+                                hostname: 'prototype-test.local',
+                                target: 'http://127.0.0.1:3011',
+                                allowedNetworks: '',
+                                changeOrigin: false,
+                                certificate: '',
+                            },
+                        ],
+                    },
+                });
+
+                try {
+                    await harness.startAdapterAndWait();
+                    await waitForLog(harness, 'HTTP server running');
+
+                    assert.equal(await requestStatus(24080, 'constructor'), 404);
+                    assert.equal(harness.hasLog('Must provide a proper URL as target'), false);
+                } finally {
+                    await harness.stopAdapter();
+                }
+            });
+        });
     },
 });

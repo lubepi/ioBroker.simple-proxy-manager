@@ -50,12 +50,12 @@ class SimpleProxyManager extends utils.Adapter {
         this.httpServer = null;
         this.proxy = null;
         this.certCheckInterval = null;
-        this.certContexts = {}; // hostname -> tls.SecureContext
-        this.certPemCache = {}; // collectionName -> cert PEM string (change detection)
+        this.certContexts = Object.create(null); // hostname -> tls.SecureContext
+        this.certPemCache = Object.create(null); // collectionName -> cert PEM string (change detection)
         this.invalidCertHosts = new Set(); // hostnames with configured but unavailable certificate
         this.httpsListening = false;
         this.httpListening = false;
-        this.backends = {};
+        this.backends = Object.create(null);
         this.hstsHeader = null;
     }
 
@@ -594,6 +594,18 @@ class SimpleProxyManager extends utils.Adapter {
     }
 
     /**
+     * Returns the configured backend for a hostname, never inherited object properties.
+     *
+     * @param hostname - Lower-case backend hostname
+     */
+    getBackend(hostname) {
+        if (!hostname || !Object.hasOwn(this.backends, hostname)) {
+            return null;
+        }
+        return this.backends[hostname];
+    }
+
+    /**
      * The adapter is considered connected only when both listeners are active.
      */
     updateConnectionState() {
@@ -901,7 +913,7 @@ class SimpleProxyManager extends utils.Adapter {
                 return;
             }
             const clientIP = this.getClientIP(req);
-            const backend = this.backends[host];
+            const backend = this.getBackend(host);
 
             if (this.config.logRequests) {
                 this.log.debug(`${clientIP} -> HTTPS ${host}${req.url}`);
@@ -999,7 +1011,7 @@ class SimpleProxyManager extends utils.Adapter {
             }
 
             const clientIP = this.getClientIP(req);
-            const backend = this.backends[host];
+            const backend = this.getBackend(host);
 
             if (this.config.logRequests) {
                 this.log.debug(`${clientIP} -> HTTP ${host}${req.url}`);
@@ -1070,7 +1082,7 @@ class SimpleProxyManager extends utils.Adapter {
                 return;
             }
             const clientIP = this.getClientIP(req);
-            const backend = this.backends[host];
+            const backend = this.getBackend(host);
             const isHttps = req.socket.encrypted;
 
             if (this.config.logRequests) {
@@ -1139,7 +1151,7 @@ class SimpleProxyManager extends utils.Adapter {
             try {
                 const hostHeader = req && req.headers ? req.headers.host : '';
                 const host = SimpleProxyManager.parseHostHeader(hostHeader) || '';
-                const backend = host ? this.backends[host] : null;
+                const backend = host ? this.getBackend(host) : null;
                 const target = (backend && backend.target) || 'unknown target';
                 const method = (req && req.method) || '?';
                 const url = (req && req.url) || '';
@@ -1195,7 +1207,7 @@ class SimpleProxyManager extends utils.Adapter {
                 SNICallback: (servername, cb) => {
                     const name = (servername || '').toLowerCase();
                     const ctx = this.certContexts[name];
-                    const backend = this.backends[name];
+                    const backend = this.getBackend(name);
                     if (ctx) {
                         // Known host with its own certificate
                         cb(null, ctx);
