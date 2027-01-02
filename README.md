@@ -144,6 +144,8 @@ Connections whose SNI hostname is not configured are rejected during the TLS han
 Certificate loading details are available in the debug log.
 
 ## Changelog
+### **WORK IN PROGRESS**
+
 ### 2.0.1 (2027-01-02)
 - (lubepi) **FIXED**: Backend column help in the admin UI now uses supported HTML formatting instead of raw Markdown markers
 
