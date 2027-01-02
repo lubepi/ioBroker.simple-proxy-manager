@@ -144,7 +144,7 @@ Connections whose SNI hostname is not configured are rejected during the TLS han
 Certificate loading details are available in the debug log.
 
 ## Changelog
-### **WORK IN PROGRESS**
+### 2.0.1 (2027-01-02)
 - (lubepi) **FIXED**: Backend column help in the admin UI now uses supported HTML formatting instead of raw Markdown markers
 
 ### 2.0.0 (2027-01-02)
@@ -180,9 +180,6 @@ Certificate loading details are available in the debug log.
 
 ### 1.0.1 (2026-10-16)
 - (lubepi) **ENHANCED**: Added author email address to package metadata (fixes repository checker E4048)
-
-### 1.0.0 (2026-07-07)
-- (copilot) Adapter requires node.js >= 22 now
 
 [Older changelogs can be found there](CHANGELOG_OLD.md)
 
