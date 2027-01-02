@@ -144,7 +144,7 @@ Connections whose SNI hostname is not configured are rejected during the TLS han
 Certificate loading details are available in the debug log.
 
 ## Changelog
-### **WORK IN PROGRESS**
+### 2.0.0 (2027-01-02)
 - (lubepi) **FIXED**: Malformed `Host` headers (for example with `@` or path suffixes) are now rejected with HTTP 400 instead of being forwarded to backends
 - (lubepi) **FIXED**: Hostnames matching inherited `Object.prototype` keys (such as `constructor`) are no longer treated as configured backends; they now receive the normal unknown-host response instead of triggering proxy errors/log flooding
 - (lubepi) **FIXED**: Updated transitive production dependencies (`cross-spawn`, `node-forge`, `semver`) to address security advisories
@@ -180,12 +180,6 @@ Certificate loading details are available in the debug log.
 
 ### 1.0.0 (2026-07-07)
 - (copilot) Adapter requires node.js >= 22 now
-
-### 0.1.10 (2026-04-29)
-
-- Harden error handling: certificate loading, renewal, cleanup and adapter teardown are now individually guarded so a single failure no longer aborts the entire operation
-- Fix: register server `error`/`close` handlers before calling `listen()` (correct Node.js pattern)
-- Code quality: remove inconsistent `typeof this.terminate` guards, rename misleading `certHashes` to `certPemCache`, fix template literal formatting
 
 [Older changelogs can be found there](CHANGELOG_OLD.md)
 
