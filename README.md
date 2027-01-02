@@ -167,6 +167,7 @@ Certificate loading details are available in the debug log.
 - (lubepi) **ENHANCED**: Extended integration test coverage for SNI/no-SNI behavior, WebSocket IP/protocol filtering, HTTP/HTTPS redirects and forwarding-header sanitization
 - (lubepi) **ENHANCED**: Updated transitive development dependencies via non-breaking `npm audit fix` (remaining audit findings are dev-only in the test tooling chain and do not affect the published adapter)
 - (lubepi) **ENHANCED**: Added a unit test suite for IPv4/IPv6/CIDR parsing, IPv4-mapped normalization and IP allowlist matching
+- (lubepi) **ENHANCED**: Added unit tests for certificate collection recovery and private-key rotation detection
 
 ### 1.1.0 (2026-12-18)
 - (@GermanBluefox) The used HTTP and HTTPS ports are reported to js-controller 8, which warns when a port is used twice
