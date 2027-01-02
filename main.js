@@ -1724,6 +1724,7 @@ class SimpleProxyManager extends utils.Adapter {
 // Adapter export
 if (require.main !== module) {
     module.exports = options => new SimpleProxyManager(options);
+    module.exports.SimpleProxyManager = SimpleProxyManager;
 } else {
     (() => new SimpleProxyManager())();
 }
