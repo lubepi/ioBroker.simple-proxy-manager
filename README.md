@@ -144,6 +144,8 @@ Connections whose SNI hostname is not configured are rejected during the TLS han
 Certificate loading details are available in the debug log.
 
 ## Changelog
+### **WORK IN PROGRESS**
+
 ### 2.0.0 (2027-01-02)
 - (lubepi) **FIXED**: Malformed `Host` headers (for example with `@` or path suffixes) are now rejected with HTTP 400 instead of being forwarded to backends
 - (lubepi) **FIXED**: Hostnames matching inherited `Object.prototype` keys (such as `constructor`) are no longer treated as configured backends; they now receive the normal unknown-host response instead of triggering proxy errors/log flooding
