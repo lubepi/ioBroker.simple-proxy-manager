@@ -145,6 +145,7 @@ Certificate loading details are available in the debug log.
 
 ## Changelog
 ### **WORK IN PROGRESS**
+- (lubepi) **FIXED**: Backend column help in the admin UI now uses supported HTML formatting instead of raw Markdown markers
 
 ### 2.0.0 (2027-01-02)
 - (lubepi) **FIXED**: Malformed `Host` headers (for example with `@` or path suffixes) are now rejected with HTTP 400 instead of being forwarded to backends

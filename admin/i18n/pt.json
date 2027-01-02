@@ -30,7 +30,7 @@
   "Certificate": "Certificado",
   "Allowed Networks": "Redes permitidas",
   "Change Origin": "Alterar Origin",
-  "backendsHelp": "**Hostname**: Domínio apontando para este servidor via DNS. **Target URL**: Endereço do backend (http://IP:Port). **Certificate**: Certificado de `system.certificates`. Com certificado = HTTPS + redirecionamento HTTP→HTTPS. Sem certificado = apenas HTTP (sem HTTPS para este host). **Allowed Networks**: Redes/IPs CIDR separados por vírgula (IPv4 + IPv6). Vazio = acesso permitido de qualquer lugar. **Change Origin**: Reescrever cabeçalho Host para o IP de destino.",
+  "backendsHelp": "<b>Hostname:</b> Domínio apontando para este servidor via DNS.<br/><b>Target URL:</b> Endereço do backend (http://IP:Port).<br/><b>Certificate:</b> Certificado de <i>system.certificates</i>. Com certificado = HTTPS + redirecionamento HTTP→HTTPS. Sem certificado = apenas HTTP (sem HTTPS para este host).<br/><b>Allowed Networks:</b> Redes/IPs CIDR separados por vírgula (IPv4 + IPv6). Vazio = acesso permitido de qualquer lugar.<br/><b>Change Origin:</b> Reescrever cabeçalho Host para o IP de destino.",
   "example.domain.de": "example.domain.de",
   "http://127.0.0.1:3000": "http://127.0.0.1:3000",
   "192.168.0.0/24, fd00::/8": "192.168.0.0/24, fd00::/8"
